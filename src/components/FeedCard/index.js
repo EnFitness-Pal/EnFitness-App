@@ -1,130 +1,92 @@
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useContext, useEffect, useState } from 'react'
+import { useIsFocused } from '@react-navigation/native';
 import FastImage from 'react-native-fast-image'
 import Entypo from 'react-native-vector-icons/Entypo';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { colors, heightScreen, widthScreen } from '../../utility';
+import { rankImage } from '../../utility/ranks';
 import Carousel, { Pagination } from 'react-native-snap-carousel';
 import Video from 'react-native-video';
 import Highlighter from 'react-native-highlight-words';
-import ImageZoom from 'react-native-image-pan-zoom';
 import { AuthContext } from '../../context/AuthContext';
-import { getDetailsNewsFeed, reactionNewsFeed } from '../../api/NewsFeed';
+import { reactionNewsFeed } from '../../api/NewsFeed';
+import { apiErrorMessage } from '../../api/errors';
+
+// Plays only after a tap on its controls, and stops when the user leaves.
+const FeedVideo = ({ uri }) => {
+  const [paused, setPaused] = useState(true);
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!isFocused) {
+      setPaused(true);
+    }
+  }, [isFocused]);
+  return (
+    <Video
+      source={{ uri }}
+      style={styles.carouselVideo}
+      resizeMode="contain"
+      paused={paused}
+      onPlaybackRateChange={({ playbackRate }) => {
+        if (playbackRate > 0) {
+          setPaused(false);
+        }
+      }}
+      controls={true}
+    />
+  );
+};
+
+const renderCarouselItem = ({ item }) => item.type === 'video'
+  ? <FeedVideo uri={item.source} />
+  : <FastImage resizeMode={FastImage.resizeMode.cover} source={{ uri: item.source }} style={styles.carouselImage} />;
+
+const votesOf = (item) => ({
+  UpVote: item?.UpVotes ?? 0,
+  DownVote: item?.DownVotes ?? 0,
+  mine: item?.StatusVotes ?? 'None',
+});
 
 const FeedCard = ({onPressDot, item}) => {
     const [activeSlide, setActiveSlide] = useState(0);
-    const authContext = useContext(AuthContext)
-    const [loading, setLoading] = useState(false);
-    const [data,setData] = useState([]);
-    const [type, setType] = useState(item?.StatusVotes);
-    const [isCheck, setIsCheck] = useState(item?.StatusVotes);
-    const handleUpVote = async() =>{
-      setLoading(true);
-      if(type === 'UpVote'){
-        await reactionNewsFeed(item?.Id, authContext.userID, 'UpVote')
-        .then((response) =>{
-          getDetailLoading()
-          setIsCheck('None')
-          setLoading(false);
-        })
-        .catch((error)=>{
-          console.log('errorUp', error.response)
-          Alert.alert('Something went wrong','Reaction failed, please try again.')
-          setLoading(false);
-        })        
-      } else{
-        await reactionNewsFeed(item?.Id, authContext.userID, 'UpVote')
-        .then((response) =>{
-          getDetailLoading()
-          setIsCheck('UpVote')
-          setLoading(false);
-        })
-        .catch((error)=>{
-          console.log('errorUp', error)
-          Alert.alert('Something went wrong','Reaction failed, please try again.')
-          setLoading(false);
-        })        
-      }
+    const { userID } = useContext(AuthContext)
+    const [saving, setSaving] = useState(false);
+    const [votes, setVotes] = useState(() => votesOf(item));
 
-    }
-    const handleDownVote =  async() =>{
-      setLoading(true);
-      if(type === 'DownVote'){
-        await reactionNewsFeed(item?.Id, authContext.userID, 'DownVote')
-        .then((response) =>{
-          getDetailLoading()
-          setIsCheck('None')
-          setLoading(false);
-        })
-        .catch((error)=>{
-          console.log('errorDown', error)
-          Alert.alert('Something went wrong','Reaction failed, please try again.')
-          setLoading(false);
-        })        
-      } else{
-        await reactionNewsFeed(item?.Id, authContext.userID, 'DownVote')
-        .then((response) =>{
-          getDetailLoading()
-          setIsCheck('DownVote')
-          setLoading(false);
-        })
-        .catch((error)=>{
-          console.log('errorDown', error)
-          Alert.alert('Something went wrong','Reaction failed, please try again.')
-          setLoading(false);
-        })
+    useEffect(() => setVotes(votesOf(item)), [item]);
+
+    // Voting the same way again takes the vote back, here and on the server.
+    const handleVote = async (vote) => {
+      setSaving(true);
+      try {
+        await reactionNewsFeed(item?.Id, userID, vote);
+        setVotes((previous) => {
+          const next = { ...previous, mine: previous.mine === vote ? 'None' : vote };
+          if (previous.mine !== 'None') {
+            next[previous.mine] -= 1;
+          }
+          if (next.mine !== 'None') {
+            next[next.mine] += 1;
+          }
+          return next;
+        });
+      } catch (error) {
+        Alert.alert('Something went wrong', apiErrorMessage(error, 'Reaction failed, please try again.'));
+      } finally {
+        setSaving(false);
       }
     }
-    const getDetailLoading = async () => {
-      setLoading(true);
-      await getDetailsNewsFeed(item?.Id, authContext.userID)
-      .then((response)=>{
-        setData(response.data);
-        setIsCheck(response.data.StatusVotes)
-      })
-      .catch((error) => {
-        console.log('error', error);
-      })
-    }
-
-    useMemo(() => {
-      getDetailLoading();
-    },[])
 
     const carouselData = [];
     if (item?.Image) {
-        carouselData.push({ type: 'image', source: item?.Image });
-      }
+        carouselData.push({ type: 'image', source: item.Image });
+    }
     if (item?.Video) {
-        carouselData.push({ type: 'video', source: item?.Video });
-      }
+        carouselData.push({ type: 'video', source: item.Video });
+    }
+    const date = item?.DateTime ?? '';
 
-      const CarouselItem = ({ item }) => {
-        return (
-          <View>
-            {item.source !== null && item.type === 'image' && 
-            // <ImageZoom cropWidth={widthScreen}
-            // cropHeight={styles.carouselImage.height}
-            // imageWidth={widthScreen}
-            // imageHeight={styles.carouselImage.height}>
-            <FastImage  resizeMode={FastImage.resizeMode.cover} source={{ uri: item.source }} style={styles.carouselImage} />
-            // </ImageZoom>
-            }
-            {item.source !== null && item.type === 'video' && <Video
-                source={{uri: item.source}} style={styles.carouselVideo}
-                resizeMode="contain"
-                autoplay={true}
-                controls={true}
-                playInBackground={true}
-                pictureInPicture={true}
-                />}
-          </View>
-        );
-      };
-
-      const renderCarouselItem = ({ item }) => {
-        return <CarouselItem item={item} />;
-      };
   return (
     <View style= {styles.container}>
       <View style ={styles.header}>
@@ -136,20 +98,15 @@ const FeedCard = ({onPressDot, item}) => {
         />
         <Text numberOfLines={1} style={styles.name}>{item?.PersonName}</Text>
         <FastImage
-            source = {item?.TierName === 'Master' ? require('../../assets/rank/master.png'):
-            item?.TierName === 'Bronze' ? require('../../assets/rank/brozone.png'):
-            item?.TierName === 'Silver' ? require('../../assets/rank/silver.png') :
-            item?.TierName === 'Gold' ? require('../../assets/rank/gold.png') :
-            item?.TierName === 'Platinum' ? require('../../assets/rank/platinum.png'):
-            item?.TierName === 'Diamond' ? require('../../assets/rank/diamond.png'):
-            require('../../assets/rank/unranked.png')
-            }
+            source={rankImage(item?.TierName)}
             resizeMode={FastImage.resizeMode.contain}
             style={styles.rank}
         />
         </View>
         {item?.IsSetting?<TouchableOpacity 
         onPress={onPressDot}
+        accessibilityRole="button"
+        accessibilityLabel="Post options"
         style={{justifyContent:'center', marginRight: widthScreen * 0.03}}>
             <Entypo
                 name = 'dots-three-vertical'
@@ -168,20 +125,32 @@ const FeedCard = ({onPressDot, item}) => {
             itemWidth={widthScreen}
         />
         <View style ={styles.containerBody}>
-            <TouchableOpacity onPress={handleUpVote} style ={{flexDirection:'row', marginLeft: heightScreen * 0.015}}>
-                <Text style={styles.numofvote}>{data?.UpVotes}</Text>
+            <TouchableOpacity
+                onPress={() => handleVote('UpVote')}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Upvote, ${votes.UpVote}`}
+                accessibilityState={{ selected: votes.mine === 'UpVote' }}
+                style ={{flexDirection:'row', marginLeft: heightScreen * 0.015}}>
+                <Text style={styles.numofvote}>{votes.UpVote}</Text>
                 <MaterialCommunityIcons 
                     name = 'arrow-up-bold'
-                    color={isCheck === 'UpVote' ?  colors.MAIN: colors.WHITE}
+                    color={votes.mine === 'UpVote' ?  colors.MAIN: colors.WHITE}
                     size={25}
                     style={{ marginLeft: widthScreen * 0.01}}
                 />
             </TouchableOpacity>
-            <TouchableOpacity onPress={handleDownVote} style ={{flexDirection:'row', marginLeft: heightScreen * 0.01}}>
-                <Text style={styles.numofvote}>{data?.DownVotes}</Text>
+            <TouchableOpacity
+                onPress={() => handleVote('DownVote')}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Downvote, ${votes.DownVote}`}
+                accessibilityState={{ selected: votes.mine === 'DownVote' }}
+                style ={{flexDirection:'row', marginLeft: heightScreen * 0.01}}>
+                <Text style={styles.numofvote}>{votes.DownVote}</Text>
                 <MaterialCommunityIcons 
                     name = 'arrow-down-bold'
-                    color={isCheck === 'DownVote' ?  colors.MAIN: colors.WHITE}
+                    color={votes.mine === 'DownVote' ?  colors.MAIN: colors.WHITE}
                     size={25}
                     style={{ marginLeft: widthScreen * 0.01}}
                 />
@@ -198,14 +167,15 @@ const FeedCard = ({onPressDot, item}) => {
         </View>
             <Highlighter
                 highlightStyle={styles.namestatus}
-                searchWords={[item?.PersonName]}
-                textToHighlight={`${item?.PersonName}  ${item?.Status}`}
+                searchWords={item?.PersonName ? [item.PersonName] : []}
+                autoEscape={true}
+                textToHighlight={`${item?.PersonName ?? ''}  ${item?.Status ?? ''}`}
                 style={styles.status}  
             />
         <View style={{flexDirection:'row',marginLeft: widthScreen * 0.05}}>
-        <Text style={styles.dated}>{(item?.DateTime).slice(0,5)}</Text>
+        <Text style={styles.dated}>{date.slice(0,5)}</Text>
         <Text style={styles.dotdated}>{'\u2B24'}</Text>
-        <Text style={styles.dated}>{(item?.DateTime).slice(5)}</Text>
+        <Text style={styles.dated}>{date.slice(5)}</Text>
         </View>
     </View>
     </View>
@@ -280,14 +250,6 @@ const styles = StyleSheet.create({
         fontFamily:'Poppins',
         fontWeight:'600'
       },
-      readmore: {
-        alignSelf:'center',
-        marginHorizontal: widthScreen * 0.05,
-        textAlign: 'right',
-        fontFamily: "Poppins-Regular",
-        color: colors.MAIN,
-        fontSize: 13,
-    },
     namestatus:{
         color: colors.WHITE,
         fontFamily:'Poppins',

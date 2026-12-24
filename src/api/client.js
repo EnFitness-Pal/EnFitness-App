@@ -3,11 +3,14 @@ import { baseURL } from '../utility';
 import { endSession, getSession, isAccessTokenExpired, startSession } from '../services/session';
 
 // For endpoints that work without signing in (login, register, reset password).
-export const publicApi = axios.create({ baseURL });
+export const publicApi = axios.create({ baseURL, timeout: 30000 });
 
 // For everything else. Only ever call it with relative paths: it adds the
 // user's token, which must not reach another host.
-export const api = axios.create({ baseURL, allowAbsoluteUrls: false });
+export const api = axios.create({ baseURL, allowAbsoluteUrls: false, timeout: 30000 });
+
+// The server waits for an AI model, or saves a plan of many days.
+export const SLOW_REQUEST = { timeout: 120000 };
 
 let refreshing = null;
 

@@ -1,218 +1,62 @@
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import React, { useContext, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import ButtonBack from '../../components/ButtonBack';
 import FastImage from 'react-native-fast-image';
 import Video from 'react-native-video';
 import { AuthContext } from '../../context/AuthContext';
 import { AxiosContext } from '../../context/AxiosContext';
-import storage from '@react-native-firebase/storage';
-import { createNewsFeed } from '../../api/NewsFeed';
+import { createNewsFeed, updateNewsFeed } from '../../api/NewsFeed';
+import { apiErrorMessage } from '../../api/errors';
+import { uploadFile } from '../../services/upload';
 import ReactNativeModal from 'react-native-modal';
 import * as Progress from 'react-native-progress';
 
+const UploadProgress = ({ title, percent }) => (
+    <View style={{marginVertical: heightScreen * 0.02}}>
+        <View style={{flexDirection:'row', justifyContent:'space-between'}}>
+            <Text style={styles.textUpload}>{title}</Text>
+            <Text style={[styles.textUpload, {marginRight:widthScreen * 0.05}]}>{percent}%</Text>
+        </View>
+        <Progress.Bar progress={percent/100} width={widthScreen * 0.7} style={{alignSelf:'center'}} color={colors.MAIN}/>
+    </View>
+);
+
+// A new post with the picked image and video, or an existing post to edit.
 const CreatePost = ({navigation, route}) => {
-    const authContext = useContext(AuthContext);
-    const axiosContext = useContext(AxiosContext);
-    const [status, setStatus] = useState('');
-    const [uploadingImage, setUploadingImage] = useState(false);
+    const { userID } = useContext(AuthContext);
+    const { person } = useContext(AxiosContext);
+    const { post, image = post?.Image, video = post?.Video } = route.params ?? {};
+    const [status, setStatus] = useState(post?.Status ?? '');
     const [transferredImage, setTransferredImage] = useState(0);
-    const [uploadingVideo, setUploadingVideo] = useState(false);
     const [transferredVideo, setTransferredVideo] = useState(0);
     const [loading, setLoading] = useState(false);
-    let uri = {
-      "Image":null,
-      "Video":null,
-    }
+    const isOnly = !(image && video);
 
-    const uploadLibrary = async () => {
-
-      if(route.params?.data?.length === 1){
-
-        if((route.params.data[0]?.type).split('/')[0] === 'image'){
-          const uploadImageUri = route.params?.data.find((item) => item.type.startsWith('image'))?.uri;
-          let fileImagename = uploadImageUri.substring(uploadImageUri.lastIndexOf('/') + 1);
-          const extensionImage = fileImagename.split('.').pop(); 
-          const nameImage = fileImagename.split('.').slice(0, -1).join('.');
-          fileImagename = nameImage + Date.now() + '.' + extensionImage;
-          setUploadingImage(true);
-          setTransferredImage(0);
-          const storageImageRef = storage().ref(`news-feed/image/${fileImagename}`);
-          const taskImage = storageImageRef.putFile(uploadImageUri);
-      
-          taskImage.on('state_changed', (taskSnapshotImage) => {
-            console.log(
-              `${taskSnapshotImage.bytesTransferred} transferred out of ${taskSnapshotImage.totalBytes}`,
-            );
-      
-            setTransferredImage(
-              Math.round(taskSnapshotImage.bytesTransferred / taskSnapshotImage.totalBytes) *
-                100,
-            );
-          });
-      
-          try {
-            await taskImage;
-      
-            const urlImage = await storageImageRef.getDownloadURL();
-            setUploadingImage(false);
-            uri.Image = urlImage;
-            return {
-              "urlImage": urlImage,
-            };
-      
-          } catch (e) {
-            console.log(e);
-            return null;
-          }
-        } else {
-            const uploadVideoUri = route.params?.data.find((item) => item.type.startsWith('video'))?.uri
-            let fileVideoname = uploadVideoUri.substring(uploadVideoUri.lastIndexOf('/') + 1);
-            const extensionVideo = fileVideoname.split('.').pop(); 
-            const nameVideo = fileVideoname.split('.').slice(0, -1).join('.');
-            fileVideoname = nameVideo + Date.now() + '.' + extensionVideo;
-            setUploadingVideo(true);
-            setTransferredVideo(0);
-            const storageVideoRef = storage().ref(`news-feed/video/${fileVideoname}`);
-            const taskVideo = storageVideoRef.putFile(uploadVideoUri);
-            taskVideo.on('state_changed', (taskSnapshotVideo) => {
-              console.log(
-                `${taskSnapshotVideo.bytesTransferred} transferred out of ${taskSnapshotVideo.totalBytes}`,
-              );
-        
-              setTransferredVideo(
-                Math.round(taskSnapshotVideo.bytesTransferred / taskSnapshotVideo.totalBytes) *
-                  100,
-              );
-            });
-        
-            try {
-              await taskVideo
-              const urlVideo = await storageVideoRef.getDownloadURL();
-              setUploadingVideo(false);
-              uri.Video = urlVideo;
-              return {
-                "urlVideo": urlVideo
-              };
-        
-            } catch (e) {
-              console.log(e);
-              return null;
-            }
-        }
-
-
-      } else {
-          const uploadImageUri = route.params?.data.find((item) => item.type.startsWith('image'))?.uri;
-          const uploadVideoUri = route.params?.data.find((item) => item.type.startsWith('video'))?.uri
-          let fileImagename = uploadImageUri.substring(uploadImageUri.lastIndexOf('/') + 1);
-          let fileVideoname = uploadVideoUri.substring(uploadVideoUri.lastIndexOf('/') + 1);
-          const extensionImage = fileImagename.split('.').pop(); 
-          const extensionVideo = fileVideoname.split('.').pop(); 
-          const nameImage = fileImagename.split('.').slice(0, -1).join('.');
-          const nameVideo = fileVideoname.split('.').slice(0, -1).join('.');
-          fileImagename = nameImage + Date.now() + '.' + extensionImage;
-          fileVideoname = nameVideo + Date.now() + '.' + extensionVideo;
-          setUploadingImage(true);
-          setUploadingVideo(true);
-          setTransferredImage(0);
-          setTransferredVideo(0);
-          const storageImageRef = storage().ref(`news-feed/image/${fileImagename}`);
-          const storageVideoRef = storage().ref(`news-feed/video/${fileVideoname}`);
-          const taskImage = storageImageRef.putFile(uploadImageUri);
-          const taskVideo = storageVideoRef.putFile(uploadVideoUri);
-      
-          taskImage.on('state_changed', (taskSnapshotImage) => {
-            console.log(
-              `${taskSnapshotImage.bytesTransferred} transferred out of ${taskSnapshotImage.totalBytes}`,
-            );
-      
-            setTransferredImage(
-              Math.round(taskSnapshotImage.bytesTransferred / taskSnapshotImage.totalBytes) *
-                100,
-            );
-          });
-
-          taskVideo.on('state_changed', (taskSnapshotVideo) => {
-            console.log(
-              `${taskSnapshotVideo.bytesTransferred} transferred out of ${taskSnapshotVideo.totalBytes}`,
-            );
-      
-            setTransferredVideo(
-              Math.round(taskSnapshotVideo.bytesTransferred / taskSnapshotVideo.totalBytes) *
-                100,
-            );
-          });
-      
-          try {
-            await taskImage;
-            await taskVideo
-      
-            const urlImage = await storageImageRef.getDownloadURL();
-            const urlVideo = await storageVideoRef.getDownloadURL();
-            setUploadingImage(false);
-            setUploadingVideo(false);
-
-            uri.Image = urlImage;
-            uri.Video = urlVideo;
-
-            return {
-              "urlImage": urlImage,
-              "urlVideo": urlVideo
-            };
-      
-          } catch (e) {
-            console.log(e);
-            return null;
-          }        
-      }
-
-
-  
+    const createPost = async () => {
+      const [imageUrl, videoUrl] = await Promise.all([
+        image ? uploadFile(image, 'news-feed/image', setTransferredImage) : null,
+        video ? uploadFile(video, 'news-feed/video', setTransferredVideo) : null,
+      ]);
+      await createNewsFeed(userID, status, imageUrl, videoUrl);
     };
 
-    const handleSharePost = async ()=>{
-      setLoading(true);
-      const uriFile = await uploadLibrary();
-      if (uriFile === null) {
-        Alert.alert("Something went wrong!")
+    const handleSharePost = async () => {
+      if (post && !status.trim()) {
+        Alert.alert('Nothing to save', 'Please say something about this.');
         return;
-      } else {
-          await createNewsFeed(authContext.userID,status,uri?.Image,uri?.Video)
-          .then((response)=>{
-            setLoading(false);
-            navigation.goBack();
-          })
-          .catch((error)=>{
-            console.log(error.response);
-            setLoading(false)
-          });
       }
-    }
+      setLoading(true);
+      try {
+        await (post ? updateNewsFeed(post.Id, status, post.Image, post.Video) : createPost());
+        navigation.goBack();
+      } catch (err) {
+        Alert.alert('Something went wrong', apiErrorMessage(err, 'Your post was not saved. Please try again.'));
+      } finally {
+        setLoading(false);
+      }
+    };
 
-
-    const renderItem = ({item, index}) => {
-        return (
-            <View style={{marginTop: heightScreen * 0.02, marginLeft:route.params?.data?.length ===1 ? null:heightScreen * 0.01}}>
-              {item?.type === 'image/jpg' && <FastImage 
-              resizeMode={((route.params.data[0]?.type).split('/')[0] === 'image' && route.params?.data?.length ===1)?FastImage.resizeMode.contain:FastImage.resizeMode.cover} 
-              source={{ uri: item.uri }} 
-              style={((route.params.data[0]?.type).split('/')[0] === 'image' && route.params?.data?.length ===1)? styles.imageonly: styles.image} />}
-              {item?.type === 'video/mp4' && <Video
-                  source={{uri: item.uri}} style={((route.params.data[0]?.type).split('/')[0] === 'video' && route.params?.data?.length ===1) ?styles.carouselVideoOnly: styles.carouselVideo}
-                  resizeMode="contain"
-                  muted={true}
-                  autoplay={true}
-                  controls={true}
-                  ignoreSilentSwitch={"obey"}
-                  playInBackground={true}
-                  playWhenInactive={true}
-                  pictureInPicture={true}
-                  />}
-            </View>
-          );
-    }
   return (
     <View style ={styles.container}>
       <View style = {styles.containerHeader}>
@@ -222,19 +66,19 @@ const CreatePost = ({navigation, route}) => {
               onPress={() => navigation.goBack()}
               styleButton={{marginTop:heightScreen * 0.044, backgroundColor:colors.GRAYDARK}}
           />
-        <Text style = {styles.textHeader}>New Post</Text>
-        <TouchableOpacity onPress={handleSharePost}>
-        <Text style={styles.textShare}>Share</Text>
+        <Text style = {styles.textHeader}>{post ? 'Edit Post' : 'New Post'}</Text>
+        <TouchableOpacity onPress={handleSharePost} disabled={loading} accessibilityRole="button">
+        <Text style={styles.textShare}>{post ? 'Save' : 'Share'}</Text>
         </TouchableOpacity>
       </View>
       <View style ={styles.header}>
         <View style = {{flexDirection:'row'}}>
         <FastImage
-            source={{uri: axiosContext.person?.Avatar}}
+            source={{uri: person?.Avatar}}
             resizeMode={FastImage.resizeMode.cover}
             style={styles.avt}
         />
-        <Text numberOfLines={1} style={styles.name}>{axiosContext.person?.FullName}</Text>
+        <Text numberOfLines={1} style={styles.name}>{person?.FullName}</Text>
         </View>
     </View>
     <TextInput
@@ -242,35 +86,33 @@ const CreatePost = ({navigation, route}) => {
         placeholderTextColor={colors.GRAYLIGHT}
         style={styles.textStatus}
         multiline={true}
-        onChangeText={(text)=>setStatus(text)}
+        value={status}
+        onChangeText={setStatus}
     />
-    <FlatList
-        horizontal
-        data={route.params?.data}
-        renderItem={renderItem}
-        scrollEnabled={false}
-    />
+    <View style={{flexDirection:'row'}}>
+        {image ? <FastImage
+            resizeMode={isOnly ? FastImage.resizeMode.contain : FastImage.resizeMode.cover}
+            source={{ uri: image }}
+            style={isOnly ? styles.mediaOnly : styles.media}
+        /> : null}
+        {video ? <Video
+            source={{ uri: video }}
+            style={isOnly ? styles.mediaOnly : styles.media}
+            resizeMode="contain"
+            paused={true}
+            controls={true}
+            ignoreSilentSwitch={"obey"}
+        /> : null}
+    </View>
     <ReactNativeModal
       isVisible = {loading}
     >
       <View style={styles.modal}>
-        <Text style={styles.titleModal}>Uploading</Text>
-        <View style = {{marginVertical: heightScreen * 0.01}}>
-        <View style={{marginVertical: heightScreen * 0.02}}>
-        <View style={{flexDirection:'row', justifyContent:'space-between'}}>
-            <Text style={styles.textUpload}>Image</Text>
-            <Text style={[styles.textUpload, {marginRight:widthScreen * 0.05}]}>{transferredImage}%</Text>              
-          </View>
-          <Progress.Bar progress={transferredImage/100} width={widthScreen * 0.7} style={{alignSelf:'center'}} color={colors.MAIN}/>          
-        </View>
-        <View style={{marginVertical: heightScreen * 0.02}}>
-          <View style={{flexDirection:'row', justifyContent:'space-between'}}>
-            <Text style={styles.textUpload}>Video</Text>
-            <Text style={[styles.textUpload, {marginRight:widthScreen * 0.05}]}>{transferredVideo}%</Text>              
-          </View>
-          <Progress.Bar progress={transferredVideo/100} width={widthScreen * 0.7} style={{alignSelf:'center'}} color={colors.MAIN}/>          
-        </View>
-        </View>
+        <Text style={styles.titleModal}>{post ? 'Saving' : 'Uploading'}</Text>
+        {post ? null : <View style = {{marginVertical: heightScreen * 0.01}}>
+          {image ? <UploadProgress title="Image" percent={transferredImage} /> : null}
+          {video ? <UploadProgress title="Video" percent={transferredVideo} /> : null}
+        </View>}
       </View>
     </ReactNativeModal>
     </View>
@@ -332,22 +174,16 @@ const styles = StyleSheet.create({
         color: colors.WHITE,
         fontSize:17
     },
-    image:{
-        marginRight:heightScreen * 0.01,
-        width: widthScreen * 0.48,
+    media:{
+        marginTop: heightScreen * 0.02,
+        marginLeft: heightScreen * 0.01,
+        width: widthScreen * 0.47,
         height: heightScreen * 0.35,
     },
-    imageonly:{
-      width: widthScreen,
-      height: heightScreen * 0.45,
-    },
-    carouselVideo: {
-        width: widthScreen * 0.48,
-        height: heightScreen * 0.35,
-    },
-    carouselVideoOnly:{
-      width: widthScreen,
-      height: heightScreen * 0.45,
+    mediaOnly:{
+        marginTop: heightScreen * 0.02,
+        width: widthScreen,
+        height: heightScreen * 0.45,
     },
     modal:{
       height: heightScreen * 0.3,

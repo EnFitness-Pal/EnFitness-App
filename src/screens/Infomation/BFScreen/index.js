@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import React, { useState } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import HeaderGetting from '../../../components/HeaderGetting'
 import { colors, widthScreen } from '../../../utility'
+import { LIMITS } from '../../../utility/limits'
 import ButtonBack from '../../../components/ButtonBack'
 import Button from '../../../components/Button'
 import { useNavigation } from '@react-navigation/native'
@@ -26,8 +27,8 @@ const BFScreen = ({ route }) => {
         stylesContainer={{flex:1}}
       />
       <RulerPicker
-        min={0}
-        max={100}
+        min={LIMITS.bodyFat.min}
+        max={LIMITS.bodyFat.max}
         step={0.01}
         indicatorColor={colors.MAIN}
         shortStepColor={colors.MAIN}
@@ -36,8 +37,8 @@ const BFScreen = ({ route }) => {
         unitTextStyle={{color: colors.WHITE, fontSize:15}}
         fractionDigits={2}
         initialValue={15}
-        onValueChange={(number) => setBF(number)}
-        onValueChangeEnd={(number) => setBF(number)}
+        onValueChange={(number) => setBF(Number(number))}
+        onValueChangeEnd={(number) => setBF(Number(number))}
         unit="%"
     />
       <View style={styles.containerbutton}>
@@ -70,7 +71,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {

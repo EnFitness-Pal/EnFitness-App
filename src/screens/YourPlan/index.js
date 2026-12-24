@@ -13,18 +13,18 @@ const YourPlan = () => {
     const person = axiosContext.person;
     const theme = useSelector(state => state.state.theme)
   return (
-    <SafeAreaView style = {theme == 'dark' ? styles.container: styles.containerlight}>
+    <SafeAreaView style = {theme === 'dark' ? styles.container: styles.containerlight}>
         <View>
-            <Text style = {[styles.title, { color: theme == 'dark'? colors.WHITE: colors.GRAYDARK }]}>Your Plan</Text>
-            <Text style = {[styles.textplan, { color: theme == 'dark'? colors.WHITE: colors.GRAYDARK }]}>Workout Plan</Text>
+            <Text style = {[styles.title, { color: theme === 'dark'? colors.WHITE: colors.GRAYDARK }]}>Your Plan</Text>
+            <Text style = {[styles.textplan, { color: theme === 'dark'? colors.WHITE: colors.GRAYDARK }]}>Workout Plan</Text>
             <WorkoutPlanMain
                 onPress={()=>navigation.navigate('PlanScreen')}
-                calories = {Math.floor(person?.DailyCalories)}
+                calories = {Math.floor(person?.DailyCalories ?? 0)}
             />
             <View style = {styles.seperator}/>
-            <Text style = {[styles.textplan, {marginTop: heightScreen * 0.03, color: theme == 'dark'? colors.WHITE: colors.GRAYDARK }]}>Meal Plan</Text>
+            <Text style = {[styles.textplan, {marginTop: heightScreen * 0.03, color: theme === 'dark'? colors.WHITE: colors.GRAYDARK }]}>Meal Plan</Text>
             <MealPlanMain
-            kilo = {person?.Weight}
+            kilo = {person?.Weight ?? 0}
             onPress={()=>navigation.navigate('MealPlan')}
             />
         </View>

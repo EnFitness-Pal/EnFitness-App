@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import React, { useState } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import HeaderGetting from '../../../components/HeaderGetting'
 import { colors, widthScreen } from '../../../utility'
+import { LIMITS } from '../../../utility/limits'
 import ButtonBack from '../../../components/ButtonBack'
 import Button from '../../../components/Button'
 import { useNavigation } from '@react-navigation/native'
@@ -26,8 +27,8 @@ const WeightScreen = ({ route }) => {
         stylesContainer={{flex:1}}
       />
       <RulerPicker
-        min={30}
-        max={150}
+        min={LIMITS.weight.min}
+        max={LIMITS.weight.max}
         step={1}
         indicatorColor={colors.MAIN}
         shortStepColor={colors.MAIN}
@@ -70,7 +71,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {

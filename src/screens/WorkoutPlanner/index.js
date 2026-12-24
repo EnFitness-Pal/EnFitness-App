@@ -1,54 +1,53 @@
-import { FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
-import { ScrollView } from 'react-native'
+import { Alert, FlatList, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import ButtonBack from '../../components/ButtonBack'
 import FastImage from 'react-native-fast-image'
 import {Slider} from '@miblanchard/react-native-slider';
-import Button from '../../components/Button'
 import DropDownPicker from 'react-native-dropdown-picker'
 import { useSelector } from 'react-redux'
+import GenerateButton from '../../components/GenerateButton'
+import LevelFilter from '../../components/LevelFilter'
+import TurnsTooltip from '../../components/TurnsTooltip'
 import TypeWorkout from '../../components/TypeWorkout'
 import { createPlanGPT } from '../../api/Plan'
+import { apiErrorMessage } from '../../api/errors'
 import ReactNativeModal from 'react-native-modal'
-import ModalPre from '../../components/Modal';
 import AnimatedLottieView from 'lottie-react-native'
 import { AuthContext } from '../../context/AuthContext'
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons'
-import { Tooltip } from '@rneui/themed'
-import { AxiosContext } from '../../context/AxiosContext'
-import { useFocusEffect } from '@react-navigation/native'
+import usePlanTurns from '../../hooks/usePlanTurns'
+
+const WEIGHT_GOALS = [
+    { label: 'Maintain Weight', value: 'maintainweight' },
+    { label: 'Cutting', value: 'cutting' },
+    { label: 'Bulking', value: 'bulking' },
+];
+
+const ACTIVITY_LEVELS = [
+    { label: 'Sedentary', value: 'sedentary' },
+    { label: 'Lightly Active', value: 'lightlyactive' },
+    { label: 'Moderately Active', value: 'moderatelyactive' },
+    { label: 'Very Active', value: 'veryactive' },
+    { label: 'Extremely Active', value: 'extremelyactive' },
+];
+
+const labelOf = (options, value) => options.find((option) => option.value === value).label;
 
 const WorkoutPlanner = ({ navigation }) => {
-    const authContext = useContext(AuthContext)
-    const axiosContext = useContext(AxiosContext)
-    const person = axiosContext?.person;
+    const { userID } = useContext(AuthContext)
     const theme = useSelector(state => state.state.theme);
-    const [buttonPress, setButtonPress] = useState('Beginner');
+    const turns = usePlanTurns('WorkoutCount');
+    const [level, setLevel] = useState('Beginner');
     const [open, setOpen] = useState(false);
-    const [openCount, setOpenCount] = useState(false);
-    const [count, setCount] = useState(0);
     const [openAL, setOpenAL] = useState(false);
     const [type, setType] = useState('Full Body');
-    const [day, setDay] = useState('1');
-    const [loading, setLoading] = useState(false);
+    const [day, setDay] = useState(1);
     const [isVisible, setIsVisible] = useState(false);
-    const [isVisiblePre, setIsVisiblePre] = useState(false);
-    const [weightgoal, setWeightgoal] = useState([
-        { label: 'Maintain Weight', value: 'maintainweight' },
-        { label: 'Cutting', value: 'cutting' },
-        { label: 'Bulking', value: 'bulking' },
-    ])
-    const [activity, setActivity] = useState([
-        {label: 'Sedentary', value: 'sedentary'},
-        { label: 'Lightly Active', value: 'lightlyactive' },
-        { label: 'Moderately Active', value: 'moderatelyactive' },
-        { label: 'Very Active', value: 'veryactive' },
-        { label: 'Extremely Active', value: 'extremelyactive' },
-    ]); 
+    const [value, setValue] = useState('maintainweight');
+    const [valueAL, setValueAL] = useState('sedentary');
+    const openTimer = useRef();
 
-    const [value, setValue] = useState("maintainweight");
-    const [valueAL, setValueAL] = useState("sedentary");
+    useEffect(() => () => clearTimeout(openTimer.current), []);
 
     const workouttype = [
         {
@@ -73,53 +72,25 @@ const WorkoutPlanner = ({ navigation }) => {
         }
     ]
 
-    const getCount = async () => {
-        await axiosContext.getCount(authContext.userID)
-        .then((res)=>{
-            if (person?.IsPremium === false) {
-                setCount(2 - res.data?.WorkoutCount)
-            } else {
-                setCount(10 - res.data?.WorkoutCount)
-            }
-        })
-        .catch((err)=>{
-            console.error(err)
-        })
-    }
-
     const handleCreate = async () => {
-        setLoading(true);
         setIsVisible(true);
         try {
-          const res = await createPlanGPT(authContext.userID, value, type, buttonPress, valueAL, Number(day));
-          setLoading(false);
-          setIsVisible(false);
-          let dataGenerate = await {
-            "WeightGoal": value === 'maintainweight' ? "Maintain Weight" : value === 'cutting' ? "Cutting" : "Bulking",
-            "TypeWorkout": type,
-            "FitnessLevel": buttonPress,
-            "ActivityLevel": valueAL === 'sedentary' ?
-              "Sedentary" : valueAL === 'lightlyactive' ?
-                "Lightly Active" : valueAL === 'moderatelyactive' ?
-                  "Moderately Active" : valueAL === 'veryactive' ?
-                    "Very Active" : "Extremely Active",
-            ...res.data
-          };
-          console.log("dataGenerate", dataGenerate);
-          setTimeout(()=>{
-            navigation.push('WorkoutPlanDetail', {
-              item: dataGenerate
-            });            
-          },1000)
-
+            const { data } = await createPlanGPT(userID, value, type, level, valueAL, day);
+            const item = {
+                WeightGoal: labelOf(WEIGHT_GOALS, value),
+                TypeWorkout: type,
+                FitnessLevel: level,
+                ActivityLevel: labelOf(ACTIVITY_LEVELS, valueAL),
+                ...data,
+            };
+            // First let the modal close.
+            openTimer.current = setTimeout(() => navigation.push('WorkoutPlanDetail', { item }), 1000);
         } catch (err) {
-          console.log(err);
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Your plan could not be created. Please try again.'));
+        } finally {
+            setIsVisible(false);
         }
-      };
-    useFocusEffect(
-      useCallback(() => {
-        getCount();
-      }, []));
+    };
 
   return (
     <SafeAreaView style = {styles.container}>
@@ -130,19 +101,7 @@ const WorkoutPlanner = ({ navigation }) => {
                 onPress={() => navigation.goBack()}
             />
             <Text style = {{fontSize: 18, fontWeight: 'bold', color: colors.WHITE, alignSelf:'center'}}>Create your workout plan</Text>
-            <Tooltip
-                popover={<Text style={{color:colors.WHITE, fontWeight:"600"}}>{count == 1 || count == 0? `You have ${count || 0} turn`: `You have ${count || 0} turns`}</Text>}
-                visible={openCount}
-                onOpen={() => setOpenCount(true)}
-                onClose={() => setOpenCount(false)}
-                withOverlay={false}
-                closeOnlyOnBackdropPress={true}
-                backgroundColor={colors.SILVER}         
-                height={heightScreen*0.04}
-                width={widthScreen*0.6}
-                >
-                <MaterialIcons name="notification-important" color={colors.MAIN} size={30}/>
-            </Tooltip>
+            <TurnsTooltip turns={turns} />
         </View>
         <View style = {styles.seperator}/>
         <ScrollView>
@@ -166,26 +125,7 @@ const WorkoutPlanner = ({ navigation }) => {
                     
                 }}>What is your workout level?</Text>
             </View>
-            <View style = {styles.containerFilter}>
-                <Button
-                    title={'Beginner'}
-                    stylesContainer={{width:widthScreen * 0.28, height: heightScreen * 0.035, backgroundColor:buttonPress === 'Beginner' ? colors.MAIN : colors.GRAYDARK}}
-                    stylesTitle={{color: colors.WHITE, fontSize: 13, fontWeight: 'bold', textAlign: 'center'}}
-                    onPress={() => {setButtonPress('Beginner')}}
-                />       
-                <Button
-                    title={'Intermediate'}
-                    stylesContainer={{width:widthScreen * 0.28, height: heightScreen * 0.035, backgroundColor: buttonPress === 'Intermediate' ? colors.MAIN : colors.GRAYDARK}}
-                    stylesTitle={{color: colors.WHITE, fontSize: 13, fontWeight: 'bold', textAlign: 'center'}}
-                    onPress={() => {setButtonPress('Intermediate')}}
-                /> 
-                <Button
-                    title={'Advanced'}
-                    stylesContainer={{width:widthScreen * 0.28,height: heightScreen * 0.035, backgroundColor: buttonPress === 'Advanced' ? colors.MAIN : colors.GRAYDARK}}
-                    stylesTitle={{color: colors.WHITE, fontSize: 13, fontWeight: 'bold', textAlign: 'center'}}
-                    onPress={() => {setButtonPress('Advanced')}}
-                /> 
-            </View>
+            <LevelFilter value={level} onChange={setLevel} stylesContainer={styles.containerFilter} />
             <View style = {{flexDirection:'row'}}>
                 <FastImage
                     source={require('../../assets/rewards/achievement5.png')}
@@ -210,22 +150,22 @@ const WorkoutPlanner = ({ navigation }) => {
             <DropDownPicker
                 open={open}
                 value={value}
-                items={weightgoal}
+                items={WEIGHT_GOALS}
                 setOpen={setOpen}
                 setValue={setValue}
                 enableOnAndroid={true}
                 dropDownDirection='TOP'
                   style={[styles.dropdown, {
-                      backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                      backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                       borderColor: open? colors.MAIN:"gray",
                   }]}
                 containerStyle={{
                     width: widthScreen * 0.85,
                     alignSelf: 'center',
                     height: heightScreen * 0.05,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                 }}
-                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
                 listItemContainerStyle={{
                     borderRadius: 20,
                     borderBottomWidth: 1,
@@ -233,15 +173,15 @@ const WorkoutPlanner = ({ navigation }) => {
                     width: widthScreen * 0.85,
                 }}
                 arrowIconStyle={{
-                    tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
                 }}
                 dropDownContainerStyle={{
                     marginTop: heightScreen * 0.002,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-                    borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+                    borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
                     borderWidth: 0.5,
                 }}
-                theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+                theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
                 listMode='SCROLLVIEW'
             />
             <View style = {{flexDirection:'row'}}>
@@ -271,8 +211,8 @@ const WorkoutPlanner = ({ navigation }) => {
                 showsHorizontalScrollIndicator={false}
                 renderItem={({item}) => <TypeWorkout item={item} 
                     stylesContainer={{
-                        borderWidth: item.label == type ? 2:0,
-                        borderColor: item.label == type ? colors.MAIN: null,
+                        borderWidth: item.label === type ? 2:0,
+                        borderColor: item.label === type ? colors.MAIN: null,
                     }}
                     onPress={() => {setType(item.label)}}
                 />}
@@ -305,22 +245,22 @@ const WorkoutPlanner = ({ navigation }) => {
             <DropDownPicker
                 open={openAL}
                 value={valueAL}
-                items={activity}
+                items={ACTIVITY_LEVELS}
                 setOpen={setOpenAL}
                 setValue={setValueAL}
                 enableOnAndroid={true}
                 dropDownDirection='TOP'
                   style={[styles.dropdown, {
-                      backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                      backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                       borderColor: openAL? colors.MAIN:"gray",
                   }]}
                 containerStyle={{
                     width: widthScreen * 0.85,
                     alignSelf: 'center',
                     height: heightScreen * 0.05,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                 }}
-                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
                 listItemContainerStyle={{
                     borderRadius: 20,
                     borderBottomWidth: 1,
@@ -328,15 +268,15 @@ const WorkoutPlanner = ({ navigation }) => {
                     width: widthScreen * 0.85,
                 }}
                 arrowIconStyle={{
-                    tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
                 }}
                 dropDownContainerStyle={{
                     marginTop: heightScreen * 0.002,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-                    borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+                    borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
                     borderWidth: 0.5,
                 }}
-                theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+                theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
                 listMode='SCROLLVIEW'
             />
             <View style = {{flexDirection:'row',marginHorizontal: widthScreen * 0.04, width:widthScreen * 0.8}}>
@@ -346,7 +286,6 @@ const WorkoutPlanner = ({ navigation }) => {
                         width: widthScreen * 0.08,
                         height: widthScreen * 0.08,
                         marginTop: heightScreen * 0.04,
-                        // marginLeft: widthScreen * 0.04
                       }}
                 />
                   <Text style={{
@@ -360,7 +299,7 @@ const WorkoutPlanner = ({ navigation }) => {
                     
                 }}>How many days should the workout plan cover?</Text>
             </View> 
-              <Text style = {styles.day}>{day == 1? `${day} Day`: `${day} Days`}</Text>
+              <Text style = {styles.day}>{day} {day === 1 ? 'Day' : 'Days'}</Text>
             <Slider
                 value={day}
                 animateTransitions
@@ -371,23 +310,17 @@ const WorkoutPlanner = ({ navigation }) => {
                 thumbTintColor={colors.MAIN}
                 sliderValue={1}
                 trackMarks={[1,2,3,4,5,6,7]}
-                onValueChange={(value) => setDay(value)}
+                onValueChange={(values) => setDay(Number(values))}
                 maximumTrackStyle={{backgroundColor: colors.GRAYLIGHT}}
                 minimumTrackStyle={{backgroundColor: colors.MAIN}}
                 containerStyle={{width: widthScreen * 0.85, alignSelf: 'center'}}
             />
-            {count == 0 ?<Button
-                icon={'rocket1'}
-                stylesIcon={{fontSize:20, color: colors.MAIN}}
-                title={'Upgrade plan to continue'}
-                stylesContainer={{backgroundColor: colors.SILVER, width: widthScreen * 0.8, height: heightScreen * 0.05,alignSelf: 'center', marginTop: heightScreen * 0.03}}
-                stylesTitle={{fontSize:16,}}
-                onPress={() => setIsVisiblePre(!isVisiblePre)}
-            />:<Button
-                title={'Create Workout Plan'}
-                stylesContainer={{backgroundColor: colors.MAIN, width: widthScreen * 0.6, height: heightScreen * 0.05,alignSelf: 'center', marginTop: heightScreen * 0.03}}
-                onPress={() => handleCreate()}
-            />}
+            <GenerateButton
+                title="Create Workout Plan"
+                turns={turns}
+                onPress={handleCreate}
+                stylesContainer={{marginTop: heightScreen * 0.03}}
+            />
         </ScrollView>
     <ReactNativeModal
       isVisible = {isVisible}
@@ -401,14 +334,6 @@ const WorkoutPlanner = ({ navigation }) => {
                     /> 
       </View>
     </ReactNativeModal>
-    <ModalPre
-        onPressButton={() => {
-                setIsVisiblePre(false);
-                navigation.navigate('PremiumScreen');
-            }
-        }
-        onPressIgnore={() => setIsVisiblePre(false)}
-        isVisible={isVisiblePre} />
     </SafeAreaView>
   )
 }
@@ -433,12 +358,6 @@ const styles = StyleSheet.create({
       marginTop: heightScreen * 0.01,
     },
     containerFilter: {
-        height: heightScreen * 0.035,
-        width: widthScreen * 0.84,
-        borderRadius: 32,
-        flexDirection: 'row',
-        alignSelf: 'center',
-        backgroundColor: colors.GRAYDARK,
         marginTop: heightScreen * 0.02,
     },
     dropdown: {

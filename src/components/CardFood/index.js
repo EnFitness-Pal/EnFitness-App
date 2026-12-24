@@ -8,8 +8,6 @@ import { Swipeable } from 'react-native-gesture-handler';
 
 const CardFood = ({
     styleTitle,
-    styleIcon,
-    icon,
     styleContainer,
     item,
     onPressDel
@@ -22,7 +20,7 @@ const convertedDateTimeString = dateTime.format('h:mm A D MMM');
 const rightSwipe = () => {
     return(
         <View>
-            <TouchableOpacity style={styles.icondelete} onPress={onPressDel}>
+            <TouchableOpacity style={styles.icondelete} onPress={onPressDel} accessibilityRole="button" accessibilityLabel="Delete">
                 <Feather name='trash-2' color={'red'} size={40}/>
             </TouchableOpacity>
         </View>
@@ -49,7 +47,6 @@ const rightSwipe = () => {
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexDirection: 'row',
-                      justifyContent:'center',
                   }}>
                       <Text
                         style = {{color:colors.WHITE, fontSize:13, fontWeight:'bold'}}
@@ -65,7 +62,6 @@ const rightSwipe = () => {
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexDirection: 'row',
-                      justifyContent:'center',
                   }}>
                       <Text
                         style={{ color: colors.WHITE, fontSize: 13, fontWeight: 'bold', alignSelf: 'center' }}
@@ -138,10 +134,6 @@ const styles = StyleSheet.create({
         color: colors.GRAYLIGHT,
         fontWeight: 'bold',
         marginTop: heightScreen * 0.015,
-    },
-    icon: {
-        // alignSelf: 'center',]
-    marginTop: heightScreen * 0.015,
     },
     titledate: {
         fontSize: 14,

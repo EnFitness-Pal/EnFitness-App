@@ -20,36 +20,14 @@
 		<string>Octicons.ttf</string>
 		<string>Zocial.ttf</string>
 		<string>Fontisto.ttf</string>
-		<string>fonts/Roboto-Black.ttf</string>
-		<string>fonts/Roboto-BlackItalic.ttf</string>
 		<string>fonts/Roboto-Bold.ttf</string>
-		<string>fonts/Roboto-BoldItalic.ttf</string>
-		<string>fonts/Roboto-Italic.ttf</string>
-		<string>fonts/Roboto-Light.ttf</string>
-		<string>fonts/Roboto-LightItalic.ttf</string>
 		<string>fonts/Roboto-Medium.ttf</string>
-		<string>fonts/Roboto-MediumItalic.ttf</string>
 		<string>fonts/Roboto-Regular.ttf</string>
-		<string>fonts/Roboto-Thin.ttf</string>
-		<string>fonts/Roboto-ThinItalic.ttf</string>
-		<string>fonts/Poppins-Black.ttf</string>
-		<string>fonts/Poppins-BlackItalic.ttf</string>
 		<string>fonts/Poppins-Bold.ttf</string>
-		<string>fonts/Poppins-BoldItalic.ttf</string>
-		<string>fonts/Poppins-ExtraBold.ttf</string>
-		<string>fonts/Poppins-ExtraBoldItalic.ttf</string>
-		<string>fonts/Poppins-ExtraLight.ttf</string>
-		<string>fonts/Poppins-ExtraLightItalic.ttf</string>
-		<string>fonts/Poppins-Italic.ttf</string>
 		<string>fonts/Poppins-Light.ttf</string>
-		<string>fonts/Poppins-LightItalic.ttf</string>
 		<string>fonts/Poppins-Medium.ttf</string>
-		<string>fonts/Poppins-MediumItalic.ttf</string>
 		<string>fonts/Poppins-Regular.ttf</string>
 		<string>fonts/Poppins-SemiBold.ttf</string>
-		<string>fonts/Poppins-SemiBoldItalic.ttf</string>
-		<string>fonts/Poppins-Thin.ttf</string>
-		<string>fonts/Poppins-ThinItalic.ttf</string>
 		<string>fonts/icomoon.ttf</string>
 		<string>fonts/Billabong.ttf</string>
 	</array>
@@ -87,13 +65,11 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>This app requires access to the camera.</string>
+	<string>The camera takes the pictures and videos you post.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app requires access to the photo library.</string>
+	<string>Your photos let you choose a profile picture and the pictures and videos you post.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app does not require access to the microphone.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>The microphone records the sound of the videos you post.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -103,8 +79,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>

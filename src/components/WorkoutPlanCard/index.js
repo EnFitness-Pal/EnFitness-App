@@ -1,74 +1,83 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useContext, useEffect, useState } from 'react'
+import { Alert, AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useEffect, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import Ionicons from 'react-native-vector-icons/Ionicons'
-import { AxiosContext } from '../../context/AxiosContext'
+import { updateStatusPlan } from '../../api/Plan'
+import { apiErrorMessage } from '../../api/errors'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
-    const [isCounting, setIsCounting] = useState(item?.Status === 'working'?true:false);
-    const [countdown, setCountdown] = useState(item?.Minutes * 60);
-    const axiosContext = useContext(AxiosContext)
-    const [type, setType] = useState(
-        item?.Status === 'none'?'play':
-        item?.Status === 'done'? 'submit':
-        item?.Status === 'working'? 'pause':
-        item?.Status === 'running'? 'playafterpause':
-        item?.Status === 'success'? 'success':"play"
-    );
+const TYPES = {
+    none: 'play',
+    done: 'submit',
+    working: 'pause',
+    running: 'playafterpause',
+    success: 'success',
+};
 
-    const test = async () => {
-        const TimeRemaining  =  await AsyncStorage.getItem(`TimeRemaining${item?.Id}`);
-        const TimeCurrent = await AsyncStorage.getItem(`TimeCurrent${item?.Id}`);
-        if(type === 'play'){
-            await AsyncStorage.removeItem(`TimeRemaining${item?.Id}`);
-            await AsyncStorage.removeItem(`TimeCurrent${item?.Id}`);
-        }
+// While an exercise runs, storage holds when it was started and how many seconds
+// were left at that moment. Counting from there stays right when the app was in
+// the background or closed.
+const startedKey = (id) => `TimeRemaining${id}`;
+const secondsKey = (id) => `TimeCurrent${id}`;
 
-        if (TimeCurrent !== null){
-            setCountdown(parseInt(TimeCurrent) - 1)
-        }
-        if (TimeRemaining !== null && TimeCurrent !== null) {
-            const elapsedTime = Date.now() - parseInt(TimeRemaining);
-                const remaining = TimeCurrent - elapsedTime/1000;
-                setCountdown(Math.floor(remaining));
-        } else if (TimeRemaining !== null && TimeCurrent == null){
-            const elapsedTime = Date.now() - parseInt(TimeRemaining);
-                const remainingCD = countdown - elapsedTime/1000;
-                setCountdown(Math.floor(remainingCD));
-        }
-    }
+async function readSecondsLeft(id, total, running) {
+    const [started, seconds] = await Promise.all([
+        AsyncStorage.getItem(startedKey(id)),
+        AsyncStorage.getItem(secondsKey(id)),
+    ]);
+    const left = seconds === null ? total : Number(seconds);
+    const elapsed = running && started !== null ? (Date.now() - Number(started)) / 1000 : 0;
+    return Math.min(total, Math.max(0, Math.floor(left - elapsed)));
+}
 
-    useEffect(()=>{
-        test()
-    },[])
-
-
+const WorkoutPlanCard = ({ item, submitCountdown, isVisibleButton}) => {
+    const id = item?.Id;
+    const total = (item?.Minutes ?? 0) * 60;
+    const [type, setType] = useState(TYPES[item?.Status] ?? 'play');
+    // null until it has been read from storage
+    const [countdown, setCountdown] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const isCounting = type === 'pause';
 
     useEffect(() => {
-        if (isCounting && countdown > 0) {
-
-        const timer = setInterval(() => {
-            setCountdown((prevCountdown) => prevCountdown - 1);
-        }, 1000);
-
-        return () => {
-            clearInterval(timer);
+        if (!isCounting && type !== 'playafterpause') {
+            return;
+        }
+        let mounted = true;
+        const refresh = async () => {
+            const left = await readSecondsLeft(id, total, isCounting);
+            if (mounted) {
+                setCountdown(left);
+            }
         };
+        refresh();
+        if (!isCounting) {
+            return () => {
+                mounted = false;
+            };
         }
-        else if (countdown == 0) {
-            setIsCounting(false);
-            axiosContext.updateStatusPlan(item?.Id,"done")
-            .then(async (response)=>{
-                await AsyncStorage.removeItem(`TimeCurrent${item?.Id}`);
-                await AsyncStorage.removeItem(`TimeRemaining${item?.Id}`);
-              })
-              .catch((err)=>{
-                console.log(err)
-              })
-            setType('submit')
+        const timer = setInterval(refresh, 1000);
+        const subscription = AppState.addEventListener('change', (state) => {
+            if (state === 'active') {
+                refresh();
+            }
+        });
+        return () => {
+            mounted = false;
+            clearInterval(timer);
+            subscription.remove();
+        };
+    }, [id, total, type, isCounting]);
+
+    useEffect(() => {
+        if (!isCounting || countdown !== 0) {
+            return;
         }
-    }, [isCounting, countdown]);
+        setType('submit');
+        AsyncStorage.multiRemove([startedKey(id), secondsKey(id)]).catch(() => {});
+        // Failing is harmless: the exercise can be submitted anyway.
+        updateStatusPlan(id, 'done').catch((err) => console.log(err.message));
+    }, [id, countdown, isCounting]);
 
     const formatTime = (time) => {
         const minutes = Math.floor(time / 60);
@@ -76,94 +85,83 @@ const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
         return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
     };
 
-    const playCountdown = async () => {
-        await axiosContext.updateStatusPlan(item?.Id,"working")
-        .then(async(respone)=>{
-          await AsyncStorage.removeItem(`TimeCurrent${item?.Id}`);
-          await AsyncStorage.setItem(`TimeRemaining${item?.Id}`, Date.now().toString())
-          setType('pause')
-          setIsCounting(true);
-        })
-        .catch((err)=>{
-          console.log(err.response?.data)
-        })
-    };
+    const changeStatus = async (status, next, beforeChange) => {
+        setSaving(true);
+        try {
+            await updateStatusPlan(id, status);
+            await beforeChange();
+            setType(next);
+        } catch (err) {
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Could not update the exercise. Please try again.'));
+        } finally {
+            setSaving(false);
+        }
+    }
 
-    const updateStatusSuccess = async () => {
-        await axiosContext.updateStatusPlan(item?.Id,"success")
-        .then((respone)=>{
-        })
-        .catch((err)=>{
-          console.log(err.response?.data)
-        })
-      }
+    const playCountdown = () => changeStatus('working', 'pause', async () => {
+        setCountdown(total);
+        await AsyncStorage.multiSet([[secondsKey(id), String(total)], [startedKey(id), String(Date.now())]]);
+    });
 
-    const PlayAfterPauseCountdown = async () => {
-        await axiosContext.updateStatusPlan(item?.Id,"working")
-        .then(async(respone)=>{
-        //   await AsyncStorage.removeItem(`TimeCurrent${item?.Id}`);
-          await AsyncStorage.setItem(`TimeRemaining${item?.Id}`, Date.now().toString())
-          setType('pause')
-          setIsCounting(true);
-        })
-        .catch((err)=>{
-          console.log(err.response?.data)
-        })
+    const playAfterPauseCountdown = () => changeStatus('working', 'pause', () =>
+        AsyncStorage.setItem(startedKey(id), String(Date.now())));
 
-        setType('pause')
-        setIsCounting(true)
-    };
-    const pauseCountdown = async () => {
-        await axiosContext.updateStatusPlan(item?.Id,"running")
-        .then(async(respone)=>{
-          await AsyncStorage.removeItem(`TimeRemaining${item?.Id}`);
-          await AsyncStorage.setItem(`TimeCurrent${item?.Id}`, countdown.toString());
-          setType('playafterpause')
-          setIsCounting(false)
-        })
-        .catch((err)=>{
-          console.log(err.response?.data)
-        })
-    };
+    const pauseCountdown = () => changeStatus('running', 'playafterpause', async () => {
+        const left = await readSecondsLeft(id, total, true);
+        await AsyncStorage.setItem(secondsKey(id), String(left));
+        await AsyncStorage.removeItem(startedKey(id));
+    });
+
+    // Only a tracked exercise is finished: otherwise it would be lost.
+    const submit = async () => {
+        setSaving(true);
+        try {
+            if (await submitCountdown()) {
+                setType('success');
+                await updateStatusPlan(id, 'success');
+            }
+        } catch (err) {
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Your exercise was tracked, but the plan could not be updated.'));
+        } finally {
+            setSaving(false);
+        }
+    }
+
     return (
     <View style={styles.container}>
         <View style = {styles.header}>
             <View style = {styles.minutes}>
-            {type == 'play'?
+            {type === 'play'?
             <Text style = {{ fontSize:35, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{item?.Minutes}</Text>:
-            type == 'pause'?
-            <Text style = {{ fontSize:25, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{countdown > 0 ?formatTime(countdown): formatTime(0)}</Text>:
-            type == 'playafterpause'?
-            <Text style = {{ fontSize:25, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{countdown > 0 ?formatTime(countdown): formatTime(0)}</Text>:
-            type == 'submit'?
+            type === 'pause'?
+            <Text style = {{ fontSize:25, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{formatTime(countdown ?? 0)}</Text>:
+            type === 'playafterpause'?
+            <Text style = {{ fontSize:25, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{formatTime(countdown ?? 0)}</Text>:
+            type === 'submit'?
             <Text style = {{ fontSize:25, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{formatTime(0)}</Text>:
-            type == 'success'?
+            type === 'success'?
             <Text style = {{ fontSize:35, fontFamily:'Poppins-Bold', color:colors.BG, marginTop:10 }}>{item?.Minutes}</Text>:null
             }
                 <Text style = {{fontSize:15, fontFamily:'Poppins', color:colors.BG, fontWeight:'500'}}>Minutes</Text>
             </View>
             {isVisibleButton? null 
-            :type == 'play' ?
-            <TouchableOpacity style = {styles.icon} onPress ={playCountdown}>
+            :type === 'play' ?
+            <TouchableOpacity style = {styles.icon} onPress ={playCountdown} disabled={saving} accessibilityRole="button" accessibilityLabel="Start exercise">
                   <Ionicons name={'ios-play-outline'} size={35} color={colors.BG} style={{marginLeft:heightScreen * 0.02}} />
             </TouchableOpacity>:
-            type == 'playafterpause'? 
-            <TouchableOpacity style = {styles.icon} onPress ={PlayAfterPauseCountdown}>
+            type === 'playafterpause'?
+            <TouchableOpacity style = {styles.icon} onPress ={playAfterPauseCountdown} disabled={saving} accessibilityRole="button" accessibilityLabel="Continue exercise">
                   <Ionicons name={'ios-play-outline'} size={35} color={colors.BG} style={{marginLeft:heightScreen * 0.02}} />
             </TouchableOpacity>:
-            type == 'pause'? 
-            <TouchableOpacity style = {styles.icon} onPress ={pauseCountdown}>
+            type === 'pause'?
+            <TouchableOpacity style = {styles.icon} onPress ={pauseCountdown} disabled={saving} accessibilityRole="button" accessibilityLabel="Pause exercise">
                   <Ionicons name={'ios-pause-outline'} size={35} color={colors.BG} style={{marginLeft:heightScreen * 0.02}} />
             </TouchableOpacity>:
-            type == 'submit'?
-            <TouchableOpacity style = {styles.icon} onPress ={()=>{
-                submitCountdown();
-                updateStatusSuccess();
-                setType('success')
-            }}>
+            type === 'submit'?
+            <TouchableOpacity style = {styles.icon} onPress ={submit} disabled={saving} accessibilityRole="button" accessibilityLabel="Submit exercise">
                 <Ionicons name={'ios-add-circle-outline'} size={38} color={colors.MAIN} style={{marginLeft:heightScreen * 0.02}} />
             </TouchableOpacity>:
-            type == 'success'?
+            type === 'success'?
             <View style = {styles.icon}>
                   <Ionicons name={'ios-checkmark-circle-outline'} size={35} color={'#138636'} style={{marginLeft:heightScreen * 0.02}} />
             </View>:null
@@ -218,7 +216,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     icon: {
-        // width: widthScreen * 0.23,
         height: heightScreen * 0.08,
         alignItems: 'center',
         justifyContent: 'center',
@@ -226,7 +223,6 @@ const styles = StyleSheet.create({
     containerReps: {
         width: widthScreen * 0.2,
         height: heightScreen * 0.03,
-        // alignSelf: 'flex-start',
         borderRadius: 20,
         alignItems: 'center',
         justifyContent: 'center',
@@ -262,13 +258,11 @@ const styles = StyleSheet.create({
         borderRadius: 20,
         alignItems: 'center',
         justifyContent: 'center',
-        // alignSelf: 'flex-start',
         marginTop: heightScreen * 0.005,
     },
     textcalories: {
         fontSize: 13,
         fontFamily: 'Poppins',
         fontWeight: "500",
-        // color: colors.BG,
     }
 })

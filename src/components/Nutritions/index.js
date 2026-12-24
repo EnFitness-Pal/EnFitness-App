@@ -1,22 +1,10 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import React, { useEffect, useState } from 'react'
-import { getRecipeById } from '../../api/Recipes'
+import React from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import HTML from 'react-native-render-html';
+
 const Nutritions = ({ route }) => {
-  const [data, setData] = useState([])
-  const getNutritions = async () => { 
-    await getRecipeById(route.params.data?.id)
-      .then((res) => {
-        setData(res.data[0].nutrition.nutrients)
-      })
-      .catch((err) => { 
-        console.log(err)
-      })
-  }
-  useEffect(() => { 
-    getNutritions() 
-  }, [])
+  const data = route.params.data?.nutrition?.nutrients;
   return (
     <ScrollView style={styles.container}>
         <View style={{ 
@@ -129,17 +117,9 @@ const Nutritions = ({ route }) => {
         marginLeft: widthScreen * 0.08,
         marginTop: heightScreen * 0.02,
       }}>Summary</Text>
-      {/* <Text style={{
-        color: colors.WHITE,
-        fontSize: 16,
-        fontFamily: "Roboto-Regular",
-        fontWeight: "400",
-        marginLeft: widthScreen * 0.08,
-
-      }}>{route.params.data?.summary}</Text> */}
       <View>
         <HTML
-          source={{ html: route.params.data?.summary }}
+          source={{ html: route.params.data?.summary ?? '' }}
           contentWidth={widthScreen * 0.8}
           baseStyle={{
             fontSize: 16,

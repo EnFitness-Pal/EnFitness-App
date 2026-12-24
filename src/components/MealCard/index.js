@@ -1,37 +1,18 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useContext, useEffect, useMemo, useState } from 'react'
-import { colors, heightScreen, widthScreen } from '../../utility'
+import React from 'react'
+import { colors, widthScreen } from '../../utility'
 import FastImage from 'react-native-fast-image'
 import Ionicons from 'react-native-vector-icons/Ionicons'
 import { useNavigation } from '@react-navigation/native'
-import { getRecipeById } from '../../api/Recipes'
-import { AxiosContext } from '../../context/AxiosContext'
-import { addTrackingRecipe } from '../../api/Recipes'
-import { AuthContext } from '../../context/AuthContext'
 
 const MealCard = ({stylesContainer, image, title, serving, minutes, item}) => {
   const navigation = useNavigation();
-  const [data,setData] = useState();
-  const [type, setType] = useState(item?.Status);
-  const getNutritions = async () => { 
-    await getRecipeById(item?.SpoonAccularId)
-      .then((res) => {
-        setData(res.data[0])
-      })
-      .catch((err) => { 
-        console.log(err)
-      })
-  }
-  useMemo(() => {
-    getNutritions();
-  },[])  
-
 
   return (
     <TouchableOpacity 
       style={[styles.container, stylesContainer]}
       onPress = {() => navigation.push('RecipeDetails' , {
-        item: data,
+        item: { id: item?.SpoonAccularId, title },
         type: item?.MealId
       })}
       >
@@ -44,7 +25,7 @@ const MealCard = ({stylesContainer, image, title, serving, minutes, item}) => {
         <Text numberOfLines={2} style={styles.title}>{title}</Text>
         <Text style={styles.details}>{serving} serving | {minutes} minutes</Text>
       </View>
-      {type == 'success'?
+      {item?.Status === 'success'?
       <View style={{alignSelf:'center', right: widthScreen * 0.1}} >
       <Ionicons name={'ios-checkmark-circle-outline'} size={35} color={'#1cc04e'}/>
       </View>:null

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import React, { useState } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import HeaderGetting from '../../../components/HeaderGetting'
@@ -63,12 +63,6 @@ const MacroNutrients = ({ route }) => {
 export default MacroNutrients
 
 const styles = StyleSheet.create({
-    item: {
-    fontSize: 25,
-    color: 'white',
-    textAlign: 'center',
-    fontWeight: 'bold',
-  },
   container: {
     flex: 1,
     alignItems: 'center',
@@ -77,7 +71,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {

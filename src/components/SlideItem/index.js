@@ -2,7 +2,6 @@ import {
   StyleSheet,
   Text,
   View,
-  Animated,
 } from 'react-native';
 import FastImage from 'react-native-fast-image'
 import React from 'react';
@@ -49,7 +48,6 @@ const styles = StyleSheet.create({
   },
   triangle: {
     position: 'absolute',
-    // bottom: 0,
     borderStyle: 'solid',
     borderLeftWidth: widthScreen,
     borderBottomWidth: widthScreen * 0.3,

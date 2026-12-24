@@ -1,11 +1,10 @@
-import { ActivityIndicator, Alert, ImageBackground, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Alert, ImageBackground, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import React, { useContext, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { colors, heightScreen, widthScreen } from '../../utility'
-import { ScrollView } from 'react-native'
 import ButtonBack from '../../components/ButtonBack'
 import AnimatedLottieView from 'lottie-react-native'
-import PremiumCard from '../PremiumCard'
+import PremiumCard from '../../components/PremiumCard'
 import Carousel from 'react-native-snap-carousel';
 import Modal from 'react-native-modal';
 import WebView from 'react-native-webview';
@@ -33,7 +32,6 @@ const PremiumScreen = ({navigation}) => {
     const [showGateway, setShowGateway] = useState(false);
     const [prog, setProg] = useState(false);
     const [progClr, setProgClr] = useState('#000');
-    const [data, setData] = useState();
     const dispatch = useDispatch();
     const datapre = [
         {
@@ -111,7 +109,7 @@ const PremiumScreen = ({navigation}) => {
 
   return (
     <ImageBackground
-        style={theme == 'dark' ? styles.container: styles.containerlight}
+        style={theme === 'dark' ? styles.container: styles.containerlight}
         source={require('../../assets/images/imagePremium.jpeg')}>
         <SafeAreaView>
               <ScrollView>
@@ -152,6 +150,8 @@ const PremiumScreen = ({navigation}) => {
             <View style={styles.wbHead}>
               <TouchableOpacity
                 style={{padding: 13}}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
                 onPress={() => setShowGateway(false)}>
                 <Feather name={'x'} size={24} />
               </TouchableOpacity>
@@ -170,7 +170,6 @@ const PremiumScreen = ({navigation}) => {
               </View>
             </View>
             <WebView
-            //   source={{uri: 'https://capstoneproject-8ab42.firebaseapp.com/lifetime'}}
                 source={{
                   uri:  itemPre?.link
                 }}

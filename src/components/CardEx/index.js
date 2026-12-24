@@ -8,8 +8,6 @@ import moment from 'moment-timezone';
 import { Swipeable } from 'react-native-gesture-handler';
 const CardEx = ({
     styleTitle,
-    styleIcon,
-    icon,
     styleContainer,
     item,
     onPressDel
@@ -21,7 +19,7 @@ const convertedDateTimeString = dateTime.format('h:mm A D MMM');
 const rightSwipe = () => {
     return(
         <View>
-            <TouchableOpacity style={styles.icondelete} onPress={onPressDel}>
+            <TouchableOpacity style={styles.icondelete} onPress={onPressDel} accessibilityRole="button" accessibilityLabel="Delete">
                 <Feather name='trash-2' color={'red'} size={40}/>
             </TouchableOpacity>
         </View>
@@ -118,10 +116,6 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         marginTop: heightScreen * 0.015,
         width: widthScreen * 0.6,
-    },
-    icon: {
-        // alignSelf: 'center',]
-    marginTop: heightScreen * 0.015,
     },
     titledate: {
         fontSize: 14,

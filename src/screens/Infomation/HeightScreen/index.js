@@ -7,12 +7,12 @@ import ButtonBack from '../../../components/ButtonBack'
 import Button from '../../../components/Button'
 import { useNavigation } from '@react-navigation/native'
 import { colors, heightScreen, widthScreen } from '../../../utility'
+import { LIMITS } from '../../../utility/limits'
+
+const { min, max } = LIMITS.height;
+const heightdata = Array.from({ length: max - min + 1 }, (_, index) => String(min + index));
 
 const HeightScreen = ({ route }) => {
-  const heightdata = [];
-  for (let i = 100; i <= 200; i++) {
-    heightdata.push(i.toString());
-  }
   const [height, setHeight] = useState(172);
   const navigation = useNavigation()
   const handleNext = () => {
@@ -31,13 +31,13 @@ const HeightScreen = ({ route }) => {
       />
       <View style = {styles.containerHeight}>
       <WheelPicker
-        selectedIndex={height-100}
+        selectedIndex={height - min}
         containerStyle={{backgroundColor: colors.BG, width: widthScreen *  0.4, alignSelf: 'center'}}
         itemTextStyle={styles.itemstyle}
         selectedIndicatorStyle={styles.selected}
         itemHeight={70}
         options={heightdata}
-        onChange={(data) =>setHeight(data+100)}
+        onChange={(data) =>setHeight(data + min)}
       />
       </View>
       <View style={styles.containerbutton}>
@@ -71,7 +71,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {

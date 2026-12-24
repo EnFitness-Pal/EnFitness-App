@@ -1,19 +1,19 @@
-import React, { createContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert } from 'react-native';
-import { forgot, verify } from '../api/Auth/Forgot';
 import { TriggerCount, signIn } from '../api/Auth/SignIn';
 import { signOut } from '../api/client';
 import { apiErrorMessage } from '../api/errors';
 import { endSession, getPersonId, onSessionChange, restoreSession, startSession } from '../services/session';
 import { store } from '../redux/store';
 import { signedOut } from '../redux/actions';
+
 export const AuthProvider = ({ children }) => {
+    // Until the stored session has been read: which screens to show is unknown.
+    const [starting, setStarting] = useState(true);
+    // While signing in or out.
     const [loading, setLoading] = useState(false);
     const [session, setSession] = useState(null);
-    const token = {
-        AccessToken: session?.accessToken,
-        RefreshToken: session?.refreshToken,
-    };
+    const signedIn = Boolean(session?.refreshToken);
     const userID = getPersonId(session?.accessToken) ?? undefined;
 
     useEffect(() => onSessionChange((next) => {
@@ -23,22 +23,7 @@ export const AuthProvider = ({ children }) => {
         }
     }), []);
 
-    const forgotpassword = (email) => { 
-        setLoading(true);
-        forgot(email)
-            .then(res => {
-                Alert.alert('Success', 'Please check your email to get new password.');
-                setLoading(false);
-            }
-        ).catch(err => { 
-                console.log('err:', err);
-                Alert.alert('Error', 'Please check your email again.');
-                setLoading(false);
-                
-            })
-    }
-
-    const login = async (email, password) => {
+    const login = useCallback(async (email, password) => {
         setLoading(true);
         try {
             const { data } = await signIn(email, password);
@@ -56,17 +41,16 @@ export const AuthProvider = ({ children }) => {
         } finally {
             setLoading(false);
         }
-    }
+    }, []);
 
-    const logout = async () => {
+    const logout = useCallback(async () => {
         setLoading(true);
         await signOut();
         setLoading(false);
-    }
+    }, []);
 
     // Restores the stored session and resolves to the person id, if signed in.
-    const isLoggedIn = async () => {
-        setLoading(true);
+    const isLoggedIn = useCallback(async () => {
         try {
             const restored = await restoreSession();
             const personId = getPersonId(restored?.accessToken);
@@ -78,28 +62,24 @@ export const AuthProvider = ({ children }) => {
                 Alert.alert('Too Long!', 'Please login again.');
                 return null;
             }
-            await TriggerCount(personId).catch(() => {});
+            // Not worth waiting for: offline this would hold up the start.
+            TriggerCount(personId).catch(() => {});
             return personId;
         } catch (err) {
             console.warn('Could not restore the session');
             return null;
         } finally {
-            setLoading(false);
+            setStarting(false);
         }
-    }
+    }, []);
+
+    const value = useMemo(
+        () => ({ login, logout, isLoggedIn, starting, loading, signedIn, userID }),
+        [login, logout, isLoggedIn, starting, loading, signedIn, userID],
+    );
 
     return (
-        <AuthContext.Provider
-            value={{
-                login,
-                logout,
-                loading,
-                token,
-                setLoading,
-                forgotpassword,
-                userID,
-                isLoggedIn,
-            }}>
+        <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     )

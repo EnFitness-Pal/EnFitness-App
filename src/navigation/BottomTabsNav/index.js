@@ -1,8 +1,5 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
-import {
-  StyleSheet,
-  View,
-} from 'react-native';
+import React, { useCallback, useContext } from 'react';
+import { View } from 'react-native';
 import { colors, heightScreen } from '../../utility';
 import ProfileScreen from '../../screens/ProfileScreen';
 import InsigntScreen from '../../screens/InsigntScreen';
@@ -20,30 +17,29 @@ import YourPlan from '../../screens/YourPlan';
 import NewsFeed from '../../screens/NewsFeed';
 const Tab = createBottomTabNavigator();
 const BottomTabsNav = () => {
-    const [loading, setLoading] = useState(false);
-    const authContext = useContext(AuthContext);
+    const { userID } = useContext(AuthContext);
     const theme = useSelector(state => state.state.theme);
-    const axiosContext = useContext(AxiosContext);
-
+    const { person, getPersonStack } = useContext(AxiosContext);
 
     const dispatch = useDispatch();
-    const person = axiosContext?.person;
     useFocusEffect(useCallback(() => {
-        setLoading(true)
+        if (!userID) {
+            return;
+        }
         // First activate a payment that could not be confirmed last time.
-        claimPremium(dispatch, authContext?.userID).finally(() => {
-            axiosContext?.getPersonStack(authContext?.userID);
-            getPremium(dispatch, authContext?.userID);
+        claimPremium(dispatch, userID).catch(() => {}).finally(() => {
+            getPersonStack(userID);
+            // Without a premium plan the API has nothing to return.
+            getPremium(dispatch, userID).catch(() => {});
         });
-        setLoading(false)
-    }, []))
+    }, [dispatch, getPersonStack, userID]))
   return (
     <Tab.Navigator 
         initialRouteName="Home"
         screenOptions={{
             tabBarShowLabel: false,
             tabBarStyle: {
-                backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                 borderTopWidth: 0.17,
                 elevation: 0,
                 height: heightScreen * 0.1,
@@ -57,6 +53,7 @@ const BottomTabsNav = () => {
             component={HomeScreen}
             options={{ 
                 headerShown: false,
+                tabBarAccessibilityLabel: 'Home',
                 tabBarIcon: ({ focused }) => (
                     <IconBottom
                         name='home-vector-svgrepo-com'
@@ -72,6 +69,7 @@ const BottomTabsNav = () => {
             component={YourPlan} 
               options={{
                 headerShown: false,
+                tabBarAccessibilityLabel: 'Your plan',
                 tabBarIcon: ({ focused }) => (
                     <IconBottom
                         name='task'
@@ -87,6 +85,7 @@ const BottomTabsNav = () => {
             component={InsigntScreen} 
               options={{
                 headerShown: false,
+                tabBarAccessibilityLabel: 'Insight',
                 tabBarIcon: ({ focused }) => (
                     <IconBottom
                         name='chart-colum-svgrepo-com'
@@ -101,6 +100,7 @@ const BottomTabsNav = () => {
             component={NewsFeed} 
               options={{
                 headerShown: false,
+                tabBarAccessibilityLabel: 'News feed',
                 tabBarIcon: ({ focused }) => (
                     <Ionicons
                         name='ios-newspaper'
@@ -115,6 +115,7 @@ const BottomTabsNav = () => {
             component={ProfileScreen} 
             options={{
                 headerShown: false,
+                tabBarAccessibilityLabel: 'Profile',
                 tabBarIcon: ({ focused }) => (
                     <View style={{
                         borderWidth: 2.5,
@@ -133,12 +134,9 @@ const BottomTabsNav = () => {
                     </View>
                 )   
             }}
-            initialParams={{person: person}}
         />
     </Tab.Navigator>
   )
 }
 
 export default BottomTabsNav
-
-const styles = StyleSheet.create({})

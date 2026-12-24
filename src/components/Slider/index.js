@@ -1,5 +1,5 @@
 import {Animated, FlatList, StyleSheet,View} from 'react-native';
-import React, {useContext, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import Slides from '../../assets/GettingData';
 import SlideItem from '../SlideItem';
 import Pagination from '../Pagination';
@@ -37,7 +37,9 @@ const Slider = () => {
   };
 
   const handleOnViewableItemsChanged = useRef(({viewableItems}) => {
-    setIndex(viewableItems[0].index);
+    if (viewableItems.length > 0) {
+      setIndex(viewableItems[0].index);
+    }
   }).current;
 
   const viewabilityConfig = useRef({
@@ -59,7 +61,7 @@ const Slider = () => {
         viewabilityConfig={viewabilityConfig}
           />
           {
-              index == 2 &&
+              index === 2 &&
               <Button
                 stylesContainer={styles.button}
                   title={'Start Now'}
@@ -69,7 +71,7 @@ const Slider = () => {
           onPress={handleGetting}
                 />
           }
-        <Pagination data={Slides} scrollX={scrollX} index={index} />
+        <Pagination data={Slides} scrollX={scrollX} />
       </View>
 
   );

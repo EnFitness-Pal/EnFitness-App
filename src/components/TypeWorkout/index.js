@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity } from 'react-native'
 import React from 'react'
 import { heightScreen, widthScreen } from '../../utility'
 import FastImage from 'react-native-fast-image'
@@ -35,10 +35,4 @@ const styles = StyleSheet.create({
         marginTop: heightScreen * 0.015,
         color: '#fff'
     },
-    containerPress: {
-        borderWidth: 2,
-        padding: heightScreen * 0.005,
-        borderRadius: 20,
-        borderColor: '#fff',
-    }
 })

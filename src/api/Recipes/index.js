@@ -4,27 +4,25 @@ import { SPOONACULAR_API_KEY } from "../../config/secrets";
 import { api } from "../client";
 import { toLocalDateTime } from "../../utility/dates";
 
+const recipeApi = axios.create({ baseURL: RecipeURL, timeout: 30000 });
 
 export function getRandomRecipes(quantity) {
-    return axios.get(`${RecipeURL}/recipes/random?limitLicense=true&number=${quantity}&apiKey=${SPOONACULAR_API_KEY}`);
+    return recipeApi.get(`/recipes/random?limitLicense=true&number=${quantity}&apiKey=${SPOONACULAR_API_KEY}`);
 }
 
-export function getRecipeById(id) {
-    return axios.get(`${RecipeURL}/recipes/informationBulk?ids=${id}&includeNutrition=true&apiKey=${SPOONACULAR_API_KEY}`);
+// One id, or several joined with commas. The response is always a list.
+export function getRecipesByIDs(ids) {
+    return recipeApi.get(`/recipes/informationBulk?ids=${ids}&includeNutrition=true&apiKey=${SPOONACULAR_API_KEY}`);
 }
 
 export function getRecipesBySearch(search) {
-    return axios.get(`${RecipeURL}/recipes/autocomplete?query=${encodeURIComponent(search)}&apiKey=${SPOONACULAR_API_KEY}`);
-}
-
-export function getRecipesByIDs(ids) {
-    return axios.get(`${RecipeURL}/recipes/informationBulk?ids=${ids}&includeNutrition=true&apiKey=${SPOONACULAR_API_KEY}`);
+    return recipeApi.get(`/recipes/autocomplete?query=${encodeURIComponent(search)}&apiKey=${SPOONACULAR_API_KEY}`);
 }
 
 export function addTrackingRecipe(id, meal, name, calories, carbs, fat, protein) {
     return api.post(`/api/tracking-calories/${id}`,
         {
-            "Meal": meal,
+            "MealType": meal,
             "ProductName": name,
             "Calories": calories,
             "Carbs": carbs,
@@ -36,5 +34,5 @@ export function addTrackingRecipe(id, meal, name, calories, carbs, fat, protein)
 }
 
 export function createMealPlan(date, targetCalories, diet, exclude){
-    return axios.get(`${RecipeURL}/mealplanner/generate?timeFrame=${date}&targetCalories=${targetCalories}&diet=${diet}&exclude=${exclude}&apiKey=${SPOONACULAR_API_KEY}`)
+    return recipeApi.get(`/mealplanner/generate?timeFrame=${date}&targetCalories=${targetCalories}&diet=${encodeURIComponent(diet)}&exclude=${encodeURIComponent(exclude)}&apiKey=${SPOONACULAR_API_KEY}`)
 }

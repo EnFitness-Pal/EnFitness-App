@@ -1,6 +1,6 @@
 module.exports = {
   "singleQuote": true,
-  "trailingComma": "es7",
+  "trailingComma": "es5",
   "semi": false,
   "jsxSingleQuote": true,
   "arrowParens": "always",

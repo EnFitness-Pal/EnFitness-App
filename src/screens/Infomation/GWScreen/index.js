@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import React, { useState } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import HeaderGetting from '../../../components/HeaderGetting'
@@ -70,7 +70,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {
@@ -99,12 +98,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.MAIN,
     borderBottomColor: colors.MAIN
   },
-  textcm:{
-    position: 'absolute',
-    color: colors.WHITE,
-    fontSize: 15,
-    fontWeight: '400',
-    marginTop: heightScreen * 0.495,
-    left: widthScreen * 0.64,
-  }
 })

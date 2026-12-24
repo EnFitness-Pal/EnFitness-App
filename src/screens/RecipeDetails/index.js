@@ -1,19 +1,11 @@
-import {
-  StyleSheet,
-  View,
-  Text,
-  StatusBar,
-  Dimensions,
-  TouchableOpacity,
-  SafeAreaView,
-  ScrollView
-} from 'react-native';
-import React, { useContext, useEffect, useState } from 'react'
+import { Alert, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useContext, useEffect, useState } from 'react'
 import FastImage from 'react-native-fast-image'
 import { colors, heightScreen, widthScreen } from '../../utility'
-import { NavigationContainer, useNavigation } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ButtonBack from '../../components/ButtonBack';
+import ListMessage from '../../components/ListMessage';
 import Modal from "react-native-modal";
 import Lottie from 'lottie-react-native'
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
@@ -21,140 +13,108 @@ import Ingredients from '../../components/Ingredients';
 import Recipe from '../../components/Recipe';
 import Nutritions from '../../components/Nutritions';
 import { Button } from '@rneui/themed';
-import { addTrackingRecipe, getRecipeById } from '../../api/Recipes';
+import { addTrackingRecipe, getRecipesByIDs } from '../../api/Recipes';
+import { apiErrorMessage, userError } from '../../api/errors';
 import { AuthContext } from '../../context/AuthContext';
 import { useDispatch, useSelector } from 'react-redux';
-import { addFoodFav, deleteFoodFav, getAllFoodFav } from '../../redux/action/favorites/foodRequests';
-import { AxiosContext } from '../../context/AxiosContext';
-import { TriggerTrackingPoint } from '../../api/Tracking';
+import { addFoodFav, deleteFoodFav, getFoodFavIds } from '../../redux/action/favorites/foodRequests';
+import { addTrackingPoint } from '../../api/Tracking';
+import { updateStatusMealPlan } from '../../api/Plan';
 import ModalRanking from '../../components/ModalRanking';
+
+// The API's numbers for breakfast, lunch and dinner.
+const mealAt = (hour) => hour < 12 ? 0 : hour < 18 ? 1 : 2;
 
 const Tab = createMaterialTopTabNavigator();
 const RecipeDetails = ({ route }) => {
-  const axiosContext = useContext(AxiosContext)
-  const [isCheck, setIsCheck] = useState(false);
-  const [favID, setFavID] = useState(null);
-  const authContext = useContext(AuthContext);
-  const [loading, setLoading] = useState(false);
-  const [meal, setMeal] = useState(null);
+  // item may only have an id and a title. type is the id of the meal when this
+  // recipe is part of the user's meal plan.
+  const { item, type } = route.params;
+  const id = item?.id;
+  const { userID } = useContext(AuthContext);
   const navigation = useNavigation();
-  const [isModalVisible, setModalVisible] = useState(false);
-  const [time, setTime] = useState(new Date().getHours());
-  const [dataRank, setDataRank] = useState([]);
-  const [modalRank, setModalRank] = useState(false);
   const dispatch = useDispatch();
-  const isFetching = useSelector((state) => state.food.isFetching);
-  const getAllFood = async () => { 
-    await getAllFoodFav(dispatch, authContext?.userID)
-  }
-  const recipesFav = useSelector((state) => state.food.food);
-  const checkFav = () => { 
-    recipesFav.forEach(element => {
-        if(element?.RecipeId === route.params.item?.id) {
-            setIsCheck(true);
-            setFavID(element?.UserFavoritesId);
-        }
-    });
-  }
+  // The complete recipe, or null until it is loaded.
+  const [recipe, setRecipe] = useState(item?.nutrition ? item : null);
+  const [error, setError] = useState(null);
+  const [tracking, setTracking] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [isModalVisible, setModalVisible] = useState(false);
+  const [dataRank, setDataRank] = useState(null);
+  const favorite = useSelector((state) => state.food.food.find(({ RecipeId }) => RecipeId === id));
+  const shown = recipe ?? item;
 
-
-  const handleAddFav = async () => { 
-        await addFoodFav(dispatch, authContext?.userID, route.params?.item?.id)
-        .then((res) => {
-            setIsCheck(true);
-        })
-        .catch((err) => {
-            console.log(err);
-        });
+  const loadRecipe = useCallback(async () => {
+    setError(null);
+    try {
+      const { data } = await getRecipesByIDs(id);
+      if (!data?.[0]) {
+        throw userError('This recipe is not available any more.');
+      }
+      setRecipe(data[0]);
+    } catch (err) {
+      setError(err);
     }
+  }, [id]);
 
-  const handleRemoveFav = async () => {
-        await deleteFoodFav(dispatch,favID, route.params?.item?.id)
-        .then(async (res) => {
-            setIsCheck(false);
-        })
-        .catch((err) => {
-            console.log(err);
-        });
+  const isComplete = recipe !== null;
+  useEffect(() => {
+    if (!isComplete) {
+      loadRecipe();
     }
-
+  }, [isComplete, loadRecipe]);
 
   useEffect(() => {
-    const intervalId = setInterval(() => {
-    setTime(new Date().getHours());
-    }, 1000);
+    getFoodFavIds(dispatch, userID).catch((err) => console.log('Could not load the favorites:', err.message));
+  }, [dispatch, userID]);
 
-    return () => clearInterval(intervalId);
-  }, []);
-  const getGreeting = () => {
-    if (time >= 0 && time < 12) {
-      setMeal(0)
-    } else if (time >= 12 && time < 18) {
-      setMeal(1)
-    } else {
-      setMeal(2)
+  const toggleFavorite = async () => {
+    setSavingFavorite(true);
+    try {
+      if (favorite) {
+        await deleteFoodFav(dispatch, favorite.UserFavoritesId);
+      } else {
+        await addFoodFav(dispatch, userID, id);
+      }
+    } catch (err) {
+      Alert.alert('Something went wrong', apiErrorMessage(err, 'Could not update your favorites. Please try again.'));
+    } finally {
+      setSavingFavorite(false);
     }
   };
-  useEffect(() => {
-    getGreeting();
-    getAllFood();
-    checkFav();
-   }, [])
-  const [data, setData] = useState([])
-  const getNutritions = async () => { 
-    await getRecipeById(route.params.item?.id)
-      .then((res) => {
-        setData(res.data[0]?.nutrition?.nutrients)
-      })
-      .catch((err) => { 
-        console.log(err)
-      })
-  }
-  useEffect(() => { 
-    getNutritions()
-  }, [])
-  const TrackingFood = async () => {
-    setLoading(true);
-    await addTrackingRecipe(
-      authContext?.userID,
-      Number(meal),
-      route.params.item?.title,
-      data?.find(nutrient => nutrient.name === "Calories")?.amount.toFixed(0),
-      data?.find(nutrient => nutrient.name === "Carbohydrates")?.amount.toFixed(0),
-      data?.find(nutrient => nutrient.name === "Fat")?.amount.toFixed(0),
-      data?.find(nutrient => nutrient.name === "Protein")?.amount.toFixed(0),
-    ).then(async(res) => {
-      if(route.params.type !== undefined){
-          await axiosContext.updateStatusMealPlan(route.params.type,"success")
-          .then((respone)=>{
-          })
-          .catch((err)=>{
-            console.log(err.response?.data)
-          })
-      }
-      await TriggerTrackingPoint(authContext.userID, "true")
-      .then((response)=>{
-        setDataRank(response.data)
-        if (response.data.IsUpRank){
-          setLoading(false);
-          setModalRank(true);
-        }
-        else  {
-          setModalVisible(!isModalVisible);
-          setLoading(false);
-        }
-      })
-      .catch ((err)=>{
-        console.log(err.response?.data)
-      });
-    })
-      .catch((err) => { 
-        setLoading(false);
-        console.log(err.response?.data)
-      })
 
-  }
-
+  const trackFood = async () => {
+    const amountOf = (name) => Math.round(
+      recipe.nutrition?.nutrients?.find((nutrient) => nutrient.name === name)?.amount ?? 0
+    );
+    setTracking(true);
+    try {
+      await addTrackingRecipe(
+        userID,
+        mealAt(new Date().getHours()),
+        recipe.title,
+        amountOf('Calories'),
+        amountOf('Carbohydrates'),
+        amountOf('Fat'),
+        amountOf('Protein'),
+      );
+    } catch (err) {
+      setTracking(false);
+      Alert.alert('Something went wrong', apiErrorMessage(err, 'Your meal was not tracked. Please try again.'));
+      return;
+    }
+    if (type !== undefined) {
+      // The meal is tracked already, it only misses its check mark in the plan.
+      await updateStatusMealPlan(type, 'success').catch((err) => console.log('Could not update the plan:', err.message));
+    }
+    const newRank = await addTrackingPoint(userID);
+    setTracking(false);
+    if (newRank) {
+      setDataRank(newRank);
+    } else {
+      setModalVisible(true);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -165,7 +125,10 @@ const RecipeDetails = ({ route }) => {
         />
         <View style = {{flexDirection:'row'}}>
         <Button
-          loading={loading}
+          loading={tracking}
+          disabled={!recipe}
+          disabledStyle={{ backgroundColor: colors.BACK, opacity: 0.5 }}
+          accessibilityLabel="Track this meal"
           icon={{
               name: 'add',
               size: 28,
@@ -185,12 +148,13 @@ const RecipeDetails = ({ route }) => {
           }}
           style={{ width: widthScreen * 0.12 }}
           size={'sm'}
-          onPress={() => TrackingFood()}
+          onPress={trackFood}
         />
         <Button
-          loading={isFetching}
+          loading={savingFavorite}
+          accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
           icon={{
-              name: isCheck ? 'heart' : 'heart-outline',
+              name: favorite ? 'heart' : 'heart-outline',
               size: 28,
               color: 'white',
               type: 'ionicon'
@@ -209,12 +173,12 @@ const RecipeDetails = ({ route }) => {
           }}
           style={{ width: widthScreen * 0.12, marginLeft: widthScreen * 0.02 }}
           size={'sm'}
-          onPress={() => isCheck ? handleRemoveFav() : handleAddFav()}
+          onPress={toggleFavorite}
         />
         </View>
       </View>
     <View style = {styles.title}>
-        <Text style={styles.titlename}>{route.params.item?.title}</Text>
+        <Text style={styles.titlename}>{shown?.title}</Text>
         <View style={{
           flexDirection: "row",
           justifyContent: 'space-between',
@@ -229,25 +193,25 @@ const RecipeDetails = ({ route }) => {
             color={colors.MAIN}
             style = {{marginHorizontal:5}}
           />
-          <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10}}>{route.params.item?.readyInMinutes} min</Text>
+          <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10}}>{shown?.readyInMinutes ?? '-'} min</Text>
           <Ionicons
             name="ios-happy-outline"
             size={20}
             color={colors.MAIN}
             style = {{marginHorizontal:5}}
           />
-            <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10 }}>{route.params.item?.healthScore}%</Text>
+            <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10 }}>{shown?.healthScore ?? '-'}%</Text>
             <Ionicons
             name="ios-body-outline"
             size={20}
             color={colors.MAIN}
             style = {{marginHorizontal:5}}
           />
-          <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10 }}>{route.params.item?.servings == 1 ? route.params.item?.servings + ' Person': route.params.item?.servings + " People"}</Text>
+          <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "400", marginRight:10 }}>{shown?.servings ?? '-'} {shown?.servings === 1 ? 'Person' : 'People'}</Text>
         </View>
         </View>
       <FastImage
-        source={{ uri: route.params.item?.image }}
+        source={{ uri: shown?.image }}
         resizeMode= {FastImage.resizeMode.cover}
           style={{
           width: widthScreen * 0.9,
@@ -258,7 +222,18 @@ const RecipeDetails = ({ route }) => {
         }}
         />
         <View style={{ flex: 1, marginTop: 10, backgroundColor:colors.BG }}>
-        <Tab.Navigator
+        {!recipe ? (error
+          ? <View>
+              <ListMessage error={error} />
+              <Text style={styles.retry} onPress={loadRecipe} accessibilityRole="button">Try again</Text>
+            </View>
+          : <Lottie
+              source={require('../../assets/lottie/97930-loading.json')}
+              autoPlay
+              loop
+              style={{ width: 50, height: 50, alignSelf: 'center' }}
+            />
+        ) : <Tab.Navigator
           screenOptions={{
             tabBarLabelStyle: { fontSize: 15, fontFamily: "Poppins-Bold", fontWeight: "500", color: colors.WHITE, textTransform: 'none', },
             tabBarStyle: { backgroundColor: colors.BG, height: heightScreen * 0.05 },
@@ -267,10 +242,10 @@ const RecipeDetails = ({ route }) => {
             tabBarInactiveTintColor: colors.MAIN,
           }}
             >
-            <Tab.Screen name="Ingredients" component={Ingredients} initialParams={{data: route.params.item}} />
-            <Tab.Screen name="Recipe" component={Recipe} initialParams={{data: route.params.item}} />
-            <Tab.Screen name="Nutritions" component={Nutritions} initialParams={{data: route.params.item}}/>
-        </Tab.Navigator>
+            <Tab.Screen name="Ingredients" component={Ingredients} initialParams={{data: recipe}} />
+            <Tab.Screen name="Recipe" component={Recipe} initialParams={{data: recipe}} />
+            <Tab.Screen name="Nutritions" component={Nutritions} initialParams={{data: recipe}}/>
+        </Tab.Navigator>}
         </View>
           <Modal 
             animationIn="zoomIn"
@@ -295,11 +270,10 @@ const RecipeDetails = ({ route }) => {
                   borderRadius: 20
                 }}
                 titleStyle={{fontFamily: 'Poppins-Bold', fontSize: 15, fontWeight: 'bold'}}
-                onPress={() => setModalVisible(!isModalVisible)} />
+                onPress={() => setModalVisible(false)} />
             </View>
           </Modal>
-          <ModalRanking isVisible={modalRank} onPressButton={()=> {
-            setModalRank(!modalRank)}} item={dataRank}/>
+          <ModalRanking isVisible={dataRank !== null} onPressButton={() => setDataRank(null)} item={dataRank}/>
     </SafeAreaView>
   )
 }
@@ -351,6 +325,13 @@ const styles = StyleSheet.create({
     marginTop:heightScreen * 0.02,
     fontSize: 20,
     fontFamily: 'Poppins-Bold',
+    fontWeight: 'bold',
+    color: colors.MAIN,
+  },
+  retry: {
+    marginTop: heightScreen * 0.02,
+    alignSelf: 'center',
+    fontSize: 16,
     fontWeight: 'bold',
     color: colors.MAIN,
   },

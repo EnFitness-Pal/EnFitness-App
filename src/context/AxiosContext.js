@@ -1,146 +1,40 @@
-import React, {createContext, useContext, useEffect, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import {AuthContext} from './AuthContext';
-import { api as axiosInstance } from '../api/client';
+import { getPerson } from '../api/Person';
 
 export const AxiosContext = createContext();
-const { Provider } = AxiosContext;
 
+// The profile of the signed-in user.
 export const AxiosProvider = ({ children }) => {
-    const [person, setPerson] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const authContext = useContext(AuthContext);
+    const [person, setPerson] = useState(null);
+    const { isLoggedIn, userID } = useContext(AuthContext);
 
     // Drop the profile on sign-out so the next user never sees it.
     useEffect(() => {
-        if (!authContext.userID) {
-            setPerson([]);
+        if (!userID) {
+            setPerson(null);
         }
-    }, [authContext.userID]);
+    }, [userID]);
 
-    const getPersonStack = async (id) => {
-        setLoading(true);
-        await axiosInstance.get(`/api/account/${id}`)
-            .then(async(res) => {
-                setPerson(res.data);
-                setLoading(false);
-            })
-            .catch(err => {
-                console.log('err:', err);
-                setLoading(false);
-            })
-    }
-
-    function updatePerson(id, FullName, Avatar, Age, Sex, Description, Height, Weight, BodyFat, ActivityLevel, WeightGoal, MacroNutrients) { 
-            return axiosInstance.put(`/api/account/information/${id}`,
-            {
-                "FullName": FullName,
-                "Avatar": Avatar,
-                "Age": Age,
-                "Sex": Sex,
-                "Description": Description,
-                "Height": Height,
-                "Weight": Weight,
-                "BodyFat": BodyFat,
-                "ActivityLevel": ActivityLevel,
-                "WeightGoal": WeightGoal,
-                "MacroNutrients": MacroNutrients
-            });
+    // Keeps the last known profile when the API cannot be reached.
+    const getPersonStack = useCallback(async (id) => {
+        try {
+            const { data } = await getPerson(id);
+            setPerson(data);
+        } catch (err) {
+            console.log('Could not load the profile:', err.message);
         }
+    }, []);
 
-    function putPaypal(id, PaypalToken, ExpirationDate, Money) {
-        return axiosInstance.put(`/api/account/paypal/${id}`,
-        {
-            "PaypalToken": PaypalToken,
-            "ExpirationDate": ExpirationDate,
-            "Money": Money
-        });
-    }
-    
-    function getAllExercise(text) {
-        return axiosInstance.get(`/api/exercise-admin?PageNumber=1&PageSize=20&exerciseName=${encodeURIComponent(text)}`);
-    }
+    useEffect(() => {
+        isLoggedIn();
+    }, [isLoggedIn]);
 
-    function getExerciseAdmin() {
-        return axiosInstance.get(`/api/exercise-admin?PageNumber=1&PageSize=5`);
-    }
-
-    function createPlan(id, data) {
-        return axiosInstance.post(`/api/workout-plan/${id}`, data);
-    }
-
-    function getPlan(id) {
-        return axiosInstance.get(`/api/workout-plan/${id}`);
-    }
-
-    function checkPlan(id) {
-        return axiosInstance.get(`/api/workout-plan/check/${id}`);
-    }
-    function deletePlan(id) {
-        return axiosInstance.delete(`/api/workout-plan/${id}`);
-    }
-
-    function getCount(id) {
-        return axiosInstance.get(`/api/history/${id}`);
-    }
-    function updateStatusPlan(id, str){
-        return axiosInstance.put(`/api/workout-plan/${id}?triggerStr=${str}`);
-    }
-
-    function checkPlanMeal(id) {
-        return axiosInstance.get(`/api/meal-plan/check/${id}`);
-    }
-
-    function getPlanMeal(id) {
-        return axiosInstance.get(`/api/meal-plan/${id}`);
-    }
-
-    function createPlanMeal(id, data) {
-        return axiosInstance.post(`/api/meal-plan/${id}`, data);
-    }
-
-    function updateStatusMealPlan(id, str){
-        return axiosInstance.put(`/api/meal-plan/${id}?triggerStr=${str}`);
-    }
-
-    function deleteMealPlan(id) {
-        return axiosInstance.delete(`/api/meal-plan/${id}`);
-    }
-
-
-    useEffect(() => { 
-        authContext.isLoggedIn().then((personId) => {
-            if (personId) {
-                getPersonStack(personId);
-            }
-        });
-    },[])
+    const value = useMemo(() => ({ person, getPersonStack }), [person, getPersonStack]);
 
     return (
-        <Provider
-            value={{
-                axiosInstance,
-                person,
-                getPersonStack,
-                updatePerson,
-                putPaypal,
-                loading,
-                getAllExercise,
-                getExerciseAdmin,
-                createPlan,
-                getPlan,
-                deletePlan,
-                checkPlan,
-                getCount,
-                updateStatusPlan,
-                checkPlanMeal,
-                getPlanMeal,
-                createPlanMeal,
-                updateStatusMealPlan,
-                deleteMealPlan
-            }}>
+        <AxiosContext.Provider value={value}>
             {children}
-        </Provider>
+        </AxiosContext.Provider>
     );
-  
 };
-

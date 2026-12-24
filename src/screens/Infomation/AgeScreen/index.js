@@ -2,17 +2,17 @@ import { StyleSheet, View } from 'react-native'
 import React, { useState } from 'react'
 import ButtonBack from '../../../components/ButtonBack'
 import { colors, heightScreen, widthScreen } from '../../../utility'
+import { LIMITS } from '../../../utility/limits'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import HeaderGetting from '../../../components/HeaderGetting'
 import Button from '../../../components/Button'
 import { useNavigation } from '@react-navigation/native'
 import WheelPicker from 'react-native-wheely';
 
+const { min, max } = LIMITS.age;
+const agedata = Array.from({ length: max - min + 1 }, (_, index) => String(min + index));
+
 const AgeScreen = ({route}) => {
-  const agedata = [];
-  for (let i = 15; i <= 60; i++) {
-    agedata.push(i.toString());
-  }
   const [age, setAge] = useState(22);
   const navigation = useNavigation()
   const handleNext = () => {
@@ -31,13 +31,13 @@ const AgeScreen = ({route}) => {
       />
       <View style = {styles.containerAge}>
       <WheelPicker
-        selectedIndex={age-15}
+        selectedIndex={age - min}
         containerStyle={{backgroundColor: colors.BG, width: widthScreen *  0.3, alignSelf: 'center'}}
         itemTextStyle={styles.itemstyle}
         selectedIndicatorStyle={styles.selected}
         itemHeight={70}
         options={agedata}
-        onChange={(data) =>setAge(data+15)}
+        onChange={(data) =>setAge(data + min)}
       />
       </View>
       <View style={styles.containerbutton}>
@@ -70,7 +70,6 @@ const styles = StyleSheet.create({
   },
   containerbutton: {
     flexDirection: 'row',
-    // marginTop: heightScreen * 0.25,
     marginHorizontal:10,
   },
   buttonback: {

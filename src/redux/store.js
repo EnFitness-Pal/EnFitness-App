@@ -1,4 +1,4 @@
-import {combineReducers, configureStore, applyMiddleware} from '@reduxjs/toolkit';
+import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import stateReducer from './features/state/stateSlice'
 import favReducer from './features/favorites/favSlice'
 import foodReducer from './features/favorites/foodSlice'
@@ -6,16 +6,7 @@ import premiumReducer from './features/premium/premiumSlice'
 import { signedOut } from './actions'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {
-  persistStore,
-  persistReducer,
-  FLUSH,
-  REHYDRATE,
-  PAUSE,
-  PERSIST,
-  PURGE,
-  REGISTER,
-} from 'redux-persist'
+import { persistStore, persistReducer } from 'redux-persist'
 
 const persistConfig = {
   key: 'root',

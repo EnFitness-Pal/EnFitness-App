@@ -4,12 +4,7 @@ import FastImage from 'react-native-fast-image'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import Ionicons from 'react-native-vector-icons/Ionicons'
 import { useNavigation } from '@react-navigation/native'
-const FoodRecipe = ({
-  item,
-  index,
-  colorBackground,
-  onPress
-}) => {
+const FoodRecipe = ({ item }) => {
 
   const navigation = useNavigation();
 

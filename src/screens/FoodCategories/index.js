@@ -1,5 +1,5 @@
-import { FlatList, RefreshControl, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useEffect, useState } from 'react'
+import { Alert, FlatList, RefreshControl, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import ButtonBack from '../../components/ButtonBack'
 import { useNavigation } from '@react-navigation/native'
@@ -7,56 +7,102 @@ import { SearchBar } from '@rneui/themed'
 import Lottie from 'lottie-react-native';
 import IconBottom from '../../assets/fonts'
 import FoodRecipe from '../../components/FoodRecipe'
-import { getRandomRecipes, getRecipeById, getRecipesBySearch } from '../../api/Recipes'
+import ListMessage from '../../components/ListMessage'
+import { getRandomRecipes, getRecipesByIDs, getRecipesBySearch } from '../../api/Recipes'
+import { apiErrorMessage } from '../../api/errors'
+import useDebouncedValue from '../../hooks/useDebouncedValue'
 
 const FoodCategories = () => {
     const navigation = useNavigation();
     const [data, setData] = useState([]);
     const [loading, setLoading] = useState(false);
-    const [refreshControl, setRefreshControl] = useState(false);
-    const [loadingitem, setLoadingItem] = useState(false);
-    let [search, setSearch] = useState("");
-    let [itemSearch, setItemSearch] = useState([]);
-    let [searchItem, setSearchItem] = useState([]);
-    const getTenRandomRecipes = async () => {
-        setRefreshControl(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState(null);
+    const [search, setSearch] = useState('');
+    const query = useDebouncedValue(search.trim());
+    const [suggestions, setSuggestions] = useState([]);
+    const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+    // The recipe picked from the search, shown first.
+    const [picked, setPicked] = useState(null);
+    const state = useRef({ busy: false, failed: false }).current;
+
+    const loadRecipes = useCallback(async (replace) => {
+        if (state.busy) {
+            return;
+        }
+        state.busy = true;
         setLoading(true);
-        await getRandomRecipes(10)
-            .then((response) => {
-                setData(data.concat(response.data?.recipes));
-                setRefreshControl(false);
-                setLoading(false);
-            })
-            .catch((error) => {
-                setRefreshControl(false);
-                setLoading(false);
-                console.log(error);
+        try {
+            const recipes = (await getRandomRecipes(10)).data?.recipes ?? [];
+            state.failed = false;
+            setError(null);
+            setData((previous) => {
+                const shown = replace ? [] : previous;
+                const known = new Set(shown.map(({ id }) => id));
+                return [...shown, ...recipes.filter(({ id }) => !known.has(id))];
             });
-    }
-    const getItemSearch = async (searchText) => { 
-        setSearch(searchText);
-        setLoadingItem(true);
-        await getRecipesBySearch(searchText)
-            .then((response) => {
-                setLoadingItem(false);
-                setItemSearch(response?.data);
+        } catch (err) {
+            state.failed = true;
+            setError(err);
+        } finally {
+            state.busy = false;
+            setLoading(false);
+        }
+    }, [state]);
+
+    useEffect(() => {
+        loadRecipes(true);
+    }, [loadRecipes]);
+
+    // After a failure only pulling down tries again. Otherwise the end of the
+    // list would ask again and again.
+    const handleLoadMore = () => {
+        if (!state.failed) {
+            loadRecipes(false);
+        }
+    };
+
+    const handleRefresh = async () => {
+        setRefreshing(true);
+        setPicked(null);
+        await loadRecipes(true);
+        setRefreshing(false);
+    };
+
+    useEffect(() => {
+        if (query === '') {
+            setSuggestions([]);
+            return;
+        }
+        let current = true;
+        setLoadingSuggestions(true);
+        getRecipesBySearch(query)
+            .then((response) => current && setSuggestions(response.data ?? []))
+            .catch((err) => {
+                if (current) {
+                    setSuggestions([]);
+                    console.log('Could not search recipes:', err.message);
+                }
             })
-            .catch((error) => {
-                setLoadingItem(false);
-                console.log(error);
-             })
-    }
-    const getResultSearch = async (id) => { 
-        setLoading(false);
-        await getRecipeById(id)
-            .then((response) => {
-                setSearchItem(response?.data);
-                setLoading(false);
-            })
-            .catch((error) => { 
-                console.log(error);
-            })
-    }
+            .finally(() => current && setLoadingSuggestions(false));
+        return () => {
+            current = false;
+            setLoadingSuggestions(false);
+        };
+    }, [query]);
+
+    const pickRecipe = async (id) => {
+        setSearch('');
+        try {
+            const response = await getRecipesByIDs(id);
+            setPicked(response.data?.[0] ?? null);
+        } catch (err) {
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Could not load this recipe. Please try again.'));
+        }
+    };
+
+    const recipes = picked ? [picked, ...data.filter(({ id }) => id !== picked.id)] : data;
+
     const renderItem = ({ item, index }) => {
         return (
             <View style={styles.containerItem}>
@@ -66,22 +112,18 @@ const FoodCategories = () => {
         )
     }
     const renderFooter = () => {
-        return (
-            <Lottie
-                source={require('../../assets/lottie/8707-loading.json')}
-                autoPlay
-                loop
-                style={{width: widthScreen * 0.4, alignSelf: 'center'}}
-            />
-        )
+        if (loading) {
+            return (
+                <Lottie
+                    source={require('../../assets/lottie/8707-loading.json')}
+                    autoPlay
+                    loop
+                    style={{width: widthScreen * 0.4, alignSelf: 'center'}}
+                />
+            );
+        }
+        return recipes.length > 0 && error ? <ListMessage error={error} /> : null;
     }
-    const handleLoadMore = () => { 
-        setLoading(true);
-        getTenRandomRecipes();
-    }
-    useEffect(() => {
-        getTenRandomRecipes();
-     }, []);
   return (
     <SafeAreaView style = {styles.container}>
         <View style = {styles.containerHeader}>
@@ -95,7 +137,7 @@ const FoodCategories = () => {
     <View style = {styles.containerSearch}>
         <SearchBar
             placeholder="Search your food..."
-            onChangeText={getItemSearch}
+            onChangeText={setSearch}
             value={search}
             platform="ios"
             containerStyle={{
@@ -126,23 +168,20 @@ const FoodCategories = () => {
                 )
             }}
             autoFocus={true}
-            showLoading={loadingitem}
+            showLoading={loadingSuggestions}
         />
         { (search !== "") &&
         (<View style={styles.containerListSearch}>
             <FlatList
-                data={itemSearch}
+                data={suggestions}
+                keyboardShouldPersistTaps="handled"
                 renderItem={({item}) => (
-                    <TouchableOpacity onPress={() => {
-                        getResultSearch(item?.id);
-                        setSearch("");
-                    }}>
+                    <TouchableOpacity onPress={() => pickRecipe(item.id)}>
                         <Text numberOfLines={1} style={styles.itemSearch}>{item?.title}</Text>
                     </TouchableOpacity>
                 )}
-                keyExtractor={(item, index) => index.toString()}
+                keyExtractor={(item) => String(item.id)}
                 showsVerticalScrollIndicator={false}
-                
             />
         </View>)
         }
@@ -150,26 +189,25 @@ const FoodCategories = () => {
     <View style={styles.containerBody}>
         <FlatList
             numColumns={2}
-            data={searchItem? searchItem.concat(data) : data}
+            data={recipes}
             renderItem={renderItem}
-            keyExtractor={(item, index) => index.toString()}
+            keyExtractor={(item) => String(item.id)}
             columnWrapperStyle={{justifyContent: 'space-between'}}
             showsVerticalScrollIndicator={false}
-            ListFooterComponent={renderFooter}
+            ListEmptyComponent={<ListMessage loading={loading} error={error} text="No dishes found" />}
+            ListFooterComponent={renderFooter()}
             onEndReached={handleLoadMore}
             onEndReachedThreshold={0.1}
             refreshControl={
                 <RefreshControl
-                    refreshing={refreshControl}
-                    onRefresh={getTenRandomRecipes}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
                     progressBackgroundColor={colors.MAIN}
                     tintColor={colors.MAIN}
                 />
             }
             maxToRenderPerBatch={10}
             windowSize={10}
-            updateCellsBatchingPeriod={10}
-            
         />
     </View>
     </SafeAreaView>
@@ -206,7 +244,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'bold',
         marginBottom: heightScreen * 0.02,
-        // color: colors.WHITE,
     },
     containerListSearch: {
         flex: 1,

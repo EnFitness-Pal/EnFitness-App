@@ -2,21 +2,13 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import React from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import FastImage from 'react-native-fast-image'
-import { Button } from '@rneui/themed'
 import ButtonBack from '../ButtonBack'
 import { useNavigation } from '@react-navigation/native'
 
 const WorkoutAdmin = ({ item }) => {
   const navigation = useNavigation();
-  let total = 0;
-  const dayKeys = Object.keys(item).filter(key => key.startsWith('Day'));
-  for (const key in item) {
-    if (key.startsWith('Day')) {
-      const dayObjects = item[key];
-      const numberOfObjects = dayObjects.length;
-      total += item[key].length;
-    }
-  }
+  const days = Object.keys(item).filter(key => key.startsWith('Day'));
+  const total = days.reduce((sum, day) => sum + (item[day]?.length ?? 0), 0);
 
   return (
     <TouchableOpacity style={styles.container}>
@@ -33,7 +25,7 @@ const WorkoutAdmin = ({ item }) => {
             fontFamily:'Poppins-Bold',
             marginLeft: widthScreen * 0.02,
             marginTop: heightScreen * 0.005,
-        }}>{total == 1 || total == 0 ? `${total} WORKOUT IN`: `${total} WORKOUTS IN`} {dayKeys.length == 1? `${dayKeys.length} DAY `: `${dayKeys.length} DAYS `} </Text>
+        }}>{total === 1 || total === 0 ? `${total} WORKOUT IN`: `${total} WORKOUTS IN`} {days.length === 1? '1 DAY ': `${days.length} DAYS `} </Text>
         </View>
         <View style ={{flexDirection:'row', justifyContent:'space-between'}}>
         <View style ={{marginLeft:widthScreen * 0.03}}>
@@ -112,6 +104,7 @@ const WorkoutAdmin = ({ item }) => {
         </View>
           <ButtonBack
               name='chevron-forward-outline'
+              accessibilityLabel='Open plan'
               size={28}
               onPress={() => navigation.push("WorkoutPlanDetail", {
                 item: item

@@ -1,5 +1,5 @@
-import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useCallback, useContext, useRef, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import CalendarStrip from 'react-native-calendar-strip';
 import { Calendar } from 'react-native-calendars';
@@ -13,132 +13,108 @@ import Lottie from 'lottie-react-native';
 import CardInfo from '../../components/CardInfo';
 import CardFood from '../../components/CardFood';
 import { deleteTrackingEx, deleteTrackingFood, getDailyTrackingExercise, getDailyTrackingFood } from '../../api/Tracking';
-import { FlatList } from 'react-native';
+import { apiErrorMessage, emptyIfNotFound } from '../../api/errors';
 import CardEx from '../../components/CardEx';
 import Circular from '../../components/Circular';
 import { useFocusEffect } from '@react-navigation/native';
-import { toDay } from '../../utility/dates';
+import { toDay, toShortDate } from '../../utility/dates';
+import ListMessage from '../../components/ListMessage';
 import ModalGlobal from '../../components/ModalGlobal';
 
+const NO_TOTALS = {
+  DailyCalories: 0,
+  SumCalories: 0,
+  ExerciseCalories: 0,
+  DailyCarbs: 0,
+  DailyProtein: 0,
+  DailyFat: 0,
+};
+
+const FIRST_DAY = '2023-01-01';
 
 const InsigntScreen = () => {
-  const [date, setDate] = useState(new Date())
-  const authContext = useContext(AuthContext);
+  const { userID } = useContext(AuthContext);
+  // YYYY-MM-DD
+  const [date, setDate] = useState(() => toDay(new Date()))
   const [showCalendar, setShowCalendar] = useState(false);
-  const [data, setData] = useState();
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState(NO_TOTALS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [activeSections, setActiveSections] = useState([]);
-  const [trackingFood, setTrackingFood] = useState();
-  const [trackingEx, setTrackingEx] = useState(); 
-  const [chartDataProcess, setChartDataProcess] = useState();
+  const [trackingFood, setTrackingFood] = useState([]);
+  const [trackingEx, setTrackingEx] = useState([]);
+  const [chartDataProcess, setChartDataProcess] = useState([]);
   const [isVisible, setIsVisible] = useState(false);
-  const [type, setType] = useState('hasPlan');
-  const [itemFood, setItemFood] = useState(null);
-  const [itemEx, setItemEx] = useState(null);
-  const [loadingModal, setLoadingModal] = useState(false);
+  const [type, setType] = useState('ask');
+  // What to delete: { remove, id }
+  const [selected, setSelected] = useState(null);
+  const lastRequest = useRef(0);
+  const today = toDay(new Date());
 
-  const getDataStatisticCalories = async () => {
-    setLoading(true);
-    await getStatisticCalories(authContext?.userID, toDay(date))
-      .then(res => {
-        const dataTranform = Object.entries(res?.data.CaloriesByDay).map(([date, calories]) => ({ date, calories }));
-        setChartDataProcess(dataTranform);
+  const load = useCallback(async () => {
+    const request = ++lastRequest.current;
+    try {
+      const [totals, statistic, food, exercises] = await Promise.all([
+        getTotalTracking(userID, date),
+        getStatisticCalories(userID, date),
+        getDailyTrackingFood(userID, date).catch(emptyIfNotFound),
+        getDailyTrackingExercise(userID, date).catch(emptyIfNotFound),
+      ]);
+      // The user may have picked another day meanwhile.
+      if (request !== lastRequest.current) {
+        return;
+      }
+      setData({ ...NO_TOTALS, ...totals.data });
+      setChartDataProcess(Object.entries(statistic.data.CaloriesByDay ?? {}).map(([day, calories]) => ({ date: day, calories })));
+      setTrackingFood(food.data ?? []);
+      setTrackingEx(exercises.data ?? []);
+      setError(null);
+    } catch (err) {
+      if (request === lastRequest.current) {
+        setError(err);
+      }
+    } finally {
+      if (request === lastRequest.current) {
         setLoading(false);
-      })
-      .catch(err => {
-        console.log('err:', err);
-        setLoading(false);
-      })
-  }
-  
-  const onHeaderSelected = (date) => {
-    setShowCalendar(true);
-  };
-  const onDayPress = (day) => {
-    setDate((day.dateString))
-    setShowCalendar(false);
-  };
-  const getTotalTrackingStack = async () => { 
-    setLoading(true)
-    await getTotalTracking(authContext.userID, toDay(date))
-      .then(res => {
-        setData(res.data);
-        setLoading(false)
-      })
-      .catch(err => { 
-        console.log('err:', err);
-        setLoading(false)
-      })
-  }
-  const getTrackingFood = async () => { 
-    setLoading(true)
-    await getDailyTrackingFood(authContext.userID, toDay(date))
-      .then(res => { 
-        setTrackingFood(res.data);
-        setLoading(false);
-      })
-      .catch(err => { 
-        setTrackingFood(null);
-        setLoading(false)
-      })
-  }
-
-    const getTrackingEx = async () => { 
-    setLoading(true)
-    await getDailyTrackingExercise(authContext.userID, toDay(date))
-      .then(res => { 
-        setTrackingEx(res.data);
-        setLoading(false);
-      })
-      .catch(error => { 
-        setTrackingEx(null);
-        setLoading(false)
-      })
+      }
     }
+  }, [userID, date]);
 
-  const onPressDel = () => {
+  useFocusEffect(useCallback(() => {
+    load();
+    return () => {
+      lastRequest.current += 1;
+    };
+  }, [load]));
+
+  const changeDate = (day) => {
+    const next = toDay(day);
+    if (next !== date) {
+      setLoading(true);
+      setDate(next);
+    }
+  };
+
+  const askToDelete = (remove, id) => {
+    setSelected({ remove, id });
+    setType('ask');
     setIsVisible(true);
-  }
+  };
 
-  const handleDeleteTrackingFood = async () =>{
-    setLoading(true);
+  const handleDelete = async () => {
     setType('loading');
-    await deleteTrackingFood(itemFood)
-    .then((response)=>{
-      setLoading(false);
-      setType('success')
-    })
-    .catch((error) =>{
-      console.log(error);
-      setLoading(false);
-      setType('hasPlan');
+    try {
+      await selected.remove(selected.id);
+      setType('success');
+      load();
+    } catch (err) {
       setIsVisible(false);
-    })
-  }
+      Alert.alert('Something went wrong', apiErrorMessage(err, 'This was not deleted. Please try again.'));
+    }
+  };
 
-  const handleDeleteTrackingEx = async () =>{
-    setLoading(true);
-    setType('loading');
-    await deleteTrackingEx(itemEx)
-    .then((response)=>{
-      setLoading(false);
-      setType('success')
-    })
-    .catch((error) =>{
-      console.log(error);
-      setLoading(false);
-      setType('hasPlan');
-      setIsVisible(false);
-    })
-  }
+  const tdee = data.SumCalories + data.DailyCalories;
 
-  useFocusEffect(useCallback(()=> {
-    getTotalTrackingStack();
-    getDataStatisticCalories()
-    getTrackingFood();
-    getTrackingEx();
-    setTimeout(() => setLoading(false),1000)
-  },[date]))
   const SECTIONS = [
     {
       title: 'First',
@@ -149,109 +125,61 @@ const InsigntScreen = () => {
       content: trackingEx,
     },
   ];
-    _renderHeader = (section) => {
-      const index = SECTIONS.findIndex(
+  const renderHeader = (section, index, isActive) => (
+    <CardInfo
+      title={section.title === 'First' ? "Daily Tracking Meal" : "Daily Tracking Exercise"}
+      styleContainer={{
+        flex: 1,
+        borderLeftColor: section.title === 'First' ? "#FF6000" : "#009FBD",
+        borderLeftWidth: 5,
+        alignSelf: 'center',
+        marginTop: heightScreen * 0.02,
+        width: widthScreen * 0.9,
+      }}
+      onActive={isActive}
+    />
+  );
 
-        (item) =>
-          item.title=== section.title&&
-          item.content === section.content
-      );
+  const renderContent = (section) => {
+    const isFood = section.title === 'First';
+    if (section.content.length === 0) {
       return (
-        <CardInfo
-          title={section.title == 'First' ? "Daily Tracking Meal" : "Daily Tracking Exercise"}
-          styleContainer={{
-            flex: 1,
-            borderLeftColor: section.title == 'First' ? "#FF6000" : "#009FBD", 
-            borderLeftWidth: 5,
-            alignSelf: 'center',
-            marginTop: heightScreen * 0.02,
-            width: widthScreen * 0.9,
-          }}
-          onActive={activeSections[0] === index ? true : false}
-        />
+        <View>
+          <Text style={styles.textnone}>{isFood ? "You don't have any tracking meal today!" : "You don't have any tracking exercise today!"}</Text>
+        </View>
       );
-    };
-
-  _renderContent = (section) => {
-    if (loading) {
-      return (
-        <Lottie
-          source={require('../../assets/lottie/97930-loading.json')}
-          autoPlay
-          loop
-          style={{ width: 150, height: 150, alignSelf: 'center' }}
-        />)
-    } else {
-      if (section.title === 'First') {
-        if(section.content){
-          return (
-            <FlatList
-              data={section?.content}
-              renderItem={({ item, index }) => <CardFood item= {item} index = {index} onPressDel={()=>{
-                setItemFood(item.Id)
-                onPressDel()
-              }}/>}
-              keyExtractor={(item) => item.Id}
-              scrollEnabled={false}
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              style = {{alignSelf: 'center', paddingBottom: heightScreen * 0.02}}
-              
-            />
-        )
-        } else {
-          return (
-            <View>
-              <Text style={styles.textnone}>You don't have any tracking meal today!</Text>
-            </View>
-          )
-        }
-      }
-      else {
-        if(section?.content){
-          return (
-            <FlatList
-              data={section?.content}
-              renderItem={({ item, index }) => <CardEx item= {item} index = {index} onPressDel={()=>{
-                setItemEx(item.TrackingExerciseId)
-                onPressDel()
-              }}/>}
-              keyExtractor={(item) => item.TrackingExerciseId}
-              scrollEnabled={false}
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              style = {{alignSelf: 'center', paddingBottom: heightScreen * 0.02}}
-            />
-        ) 
-        } else {
-          return(
-          <View>
-            <Text style={styles.textnone}>You don't have any tracking exercise today!</Text>
-          </View>
-          )
-        }
-      }    
     }
-
-
-    };
+    return (
+      <FlatList
+        data={section.content}
+        renderItem={({ item, index }) => isFood
+          ? <CardFood item={item} index={index} onPressDel={() => askToDelete(deleteTrackingFood, item.Id)}/>
+          : <CardEx item={item} index={index} onPressDel={() => askToDelete(deleteTrackingEx, item.TrackingExerciseId)}/>}
+        keyExtractor={(item) => String(isFood ? item.Id : item.TrackingExerciseId)}
+        scrollEnabled={false}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        style = {{alignSelf: 'center', paddingBottom: heightScreen * 0.02}}
+      />
+    );
+  };
   return (
     <View style={styles.container}>
       <CalendarStrip
         scrollable
         style={{ height: heightScreen * 0.22, width: widthScreen, backgroundColor: colors.GRAYDARK}}
         calendarColor={'transparent'}
-        onHeaderSelected={onHeaderSelected}
+        onHeaderSelected={() => setShowCalendar(true)}
         calendarHeaderStyle={{ color: 'white', fontSize: 17, fontWeight: 'bold', backgroundColor: 'transparent', marginTop: heightScreen * 0.055, marginBottom: heightScreen * 0.04 }}
         calendarHeaderFormat='MMM YYYY'
         dateNumberStyle={{ color: colors.GRAYLIGHT, fontSize: 17 }}
         dateNameStyle={{ color: colors.GRAYLIGHT, fontSize: 13, marginVertical: 5, fontWeight: 'bold' }}
         highlightDateContainerStyle={{ backgroundColor: colors.MAIN }}
         dayContainerStyle={{ backgroundColor: colors.BACK, borderRadius: 20, height: 65, width: 40}}
-        onDateSelected={(date) => setDate(date)}
+        onDateSelected={changeDate}
         selectedDate={date}
-        minDate={'2023-01-01'}
-        maxDate={'2023-12-31'}
+        minDate={FIRST_DAY}
+        maxDate={today}
         daySelectionAnimation={{ type: 'background', duration: 30, highlightColor: colors.MAIN }}
         highlightDateNumberStyle={{ color: colors.WHITE, fontSize: 17 }}
         highlightDateNameStyle={{ color: colors.WHITE, fontWeight: 'bold', fontSize: 13 }}
@@ -259,10 +187,17 @@ const InsigntScreen = () => {
       />
       <Modal visible={showCalendar} animationType="slide"
         transparent={true}
+        onRequestClose={() => setShowCalendar(false)}
       >
         <View style={styles.modalContainer}>
           <Calendar
-            onDayPress={onDayPress}
+            current={date}
+            minDate={FIRST_DAY}
+            maxDate={today}
+            onDayPress={({ dateString }) => {
+              changeDate(dateString);
+              setShowCalendar(false);
+            }}
             style={{
               width: widthScreen - 40,
               height: heightScreen * 0.42,
@@ -275,8 +210,6 @@ const InsigntScreen = () => {
               shadowOpacity: 0.25,
               shadowRadius: 3.84,
               elevation: 5,
-
-              
             }}
             theme={{
               arrowColor: colors.MAIN,
@@ -288,10 +221,8 @@ const InsigntScreen = () => {
               textDisabledColor: colors.GRAYLIGHT,
               textDayFontWeight: 'bold',
             }}
-
-            
           />
-          <TouchableOpacity onPress={() => setShowCalendar(false)} style={styles.containerButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close the calendar" onPress={() => setShowCalendar(false)} style={styles.containerButton}>
             <Ionicons
               name =  "close-circle-sharp"
               style={styles.modalCloseButton}
@@ -307,24 +238,25 @@ const InsigntScreen = () => {
           style={{ width: 150, height: 150, alignSelf: 'center', marginTop: heightScreen * 0.07 }}
         /> :
       <ScrollView style={{ flex: 1 }}>
+      {error ? <ListMessage error={error} /> : null}
       <View style={styles.containerBody}>
           <View style = {{alignItems: 'center', width:widthScreen * 0.25}}>
           <Text style={{ color: colors.GRAYLIGHT, fontSize: 13, fontWeight: 'bold', marginBottom: 10 }}>Eaten</Text>
-            <Text style={{ color: colors.WHITE, fontSize: 36, fontWeight: '300' }}>{data?.DailyCalories ||  0}</Text>
+            <Text style={{ color: colors.WHITE, fontSize: 36, fontWeight: '300' }}>{data.DailyCalories ||  0}</Text>
           <Ionicons name={'ios-fast-food-outline'} size = {20} color={colors.MAIN} />
           </View>
           <View style = {{   width: widthScreen * 0.4,alignSelf: "center", alignItems: 'center', marginHorizontal:10}}>
               <CircularProgress
-                value={((data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100) > 100 ?
-                  100 : (data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100 ?
-                        (data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100 : 0}
+                value={((data.DailyCalories / tdee) * 100) > 100 ?
+                  100 : (data.DailyCalories / tdee) * 100 ?
+                        (data.DailyCalories / tdee) * 100 : 0}
                 progressFormatter={(value) => {
                   'worklet';
                   if (value === 0) {
-                  return (value * data?.DailyCalories / 1)?.toFixed(0);               
+                  return (value * data.DailyCalories / 1).toFixed(0);
                   }
                   else {
-                    return (value * data?.DailyCalories / value)?.toFixed(0);
+                    return (value * data.DailyCalories / value).toFixed(0);
                   }
 
                 }}
@@ -338,28 +270,28 @@ const InsigntScreen = () => {
                 titleStyle={{ fontSize: 13, fontWeight: 'bold' }}
                 progressValueColor={colors.WHITE}
                 progressValueStyle={{ fontSize: 36, fontWeight: '300' }}
-                subtitle={'/' + ((data?.SumCalories + data?.DailyCalories)? (data?.SumCalories + data?.DailyCalories) : "0")}
+                subtitle={'/' + tdee}
                 subtitleStyle={{ fontSize: 15, fontWeight: 'bold' }}
               />    
           </View>
         <View style = {{alignItems: 'center',  width:widthScreen * 0.25}}>
           <Text style={{ color: colors.GRAYLIGHT, fontSize: 13, fontWeight: 'bold' }}>Burned</Text>
-            <Text style={{ color: colors.WHITE, fontSize: 36, fontWeight: '300' }}>{data?.ExerciseCalories ||  0}</Text>
+            <Text style={{ color: colors.WHITE, fontSize: 36, fontWeight: '300' }}>{data.ExerciseCalories ||  0}</Text>
           <Fontisto name={'fire'} size = {20} color={'#FE1B17'} />
           </View>
       </View>
-      <View style={[styles.containerTracking, {right: loading ? 18:0}]}>
+      <View style={[styles.containerTracking, {right: 0}]}>
           <CircularProgress
             value={
-              ((data?.DailyCarbs / data?.TDEECarbs) * 100) > 100 ? 100 : (data?.DailyCarbs / data?.TDEECarbs) * 100 ? (data?.DailyCarbs / data?.TDEECarbs) * 100 : 0
+              ((data.DailyCarbs / data.TDEECarbs) * 100) > 100 ? 100 : (data.DailyCarbs / data.TDEECarbs) * 100 ? (data.DailyCarbs / data.TDEECarbs) * 100 : 0
             }
             progressFormatter={(value) => {
               'worklet';
               if (value === 0) {
-               return (value * data?.DailyCarbs / 1)?.toFixed(0);               
+               return (value * data.DailyCarbs / 1).toFixed(0);
               }
               else {
-                return (value * data?.DailyCarbs / value)?.toFixed(0);
+                return (value * data.DailyCarbs / value).toFixed(0);
               }
 
             }}
@@ -372,21 +304,21 @@ const InsigntScreen = () => {
             titleStyle={{ fontSize: 13, fontWeight: 'bold' }}
             progressValueColor={colors.WHITE}
             progressValueStyle={{ fontSize: 25, fontWeight: '300' }}
-            subtitle={'/' + (data?.TDEECarbs ? data?.TDEECarbs : "0")}
+            subtitle={'/' + (data.TDEECarbs ? data.TDEECarbs : "0")}
             subtitleColor={'#rgba(247,0,0,1)'}
             subtitleStyle={{ fontSize: 13, fontWeight: 'bold' }}
           />
           <CircularProgress
             value={
-              ((data?.DailyProtein / data?.TDEEProtein) * 100) > 100 ? 100 : (data?.DailyProtein / data?.TDEEProtein) * 100 ? (data?.DailyProtein / data?.TDEEProtein) * 100 : 0
+              ((data.DailyProtein / data.TDEEProtein) * 100) > 100 ? 100 : (data.DailyProtein / data.TDEEProtein) * 100 ? (data.DailyProtein / data.TDEEProtein) * 100 : 0
             }
             progressFormatter={(value) => {
               'worklet';
               if (value === 0) {
-               return (value * data?.DailyProtein / 1)?.toFixed(0);               
+               return (value * data.DailyProtein / 1).toFixed(0);
               }
               else {
-                return (value * data?.DailyProtein / value)?.toFixed(0);
+                return (value * data.DailyProtein / value).toFixed(0);
               }
 
             }}
@@ -401,21 +333,21 @@ const InsigntScreen = () => {
             titleStyle={{ fontSize: 13, fontWeight: 'bold' }}
             progressValueColor={colors.WHITE}
             progressValueStyle={{ fontSize: 25, fontWeight: '300' }}
-            subtitle={'/' + (data?.TDEEProtein ? data?.TDEEProtein : "0")}
+            subtitle={'/' + (data.TDEEProtein ? data.TDEEProtein : "0")}
             subtitleColor={'#rgba(74,105,187,1)'}
             subtitleStyle={{ fontSize: 13, fontWeight: 'bold' }}
           />
           <CircularProgress
             value={
-              (((data?.DailyFat / data?.TDEEFat) * 100) > 100 )? 100 : ((data?.DailyFat / data?.TDEEFat) * 100) ? ((data?.DailyFat / data?.TDEEFat) * 100) : 0
+              (((data.DailyFat / data.TDEEFat) * 100) > 100 )? 100 : ((data.DailyFat / data.TDEEFat) * 100) ? ((data.DailyFat / data.TDEEFat) * 100) : 0
             }
             progressFormatter={(value) => {
               'worklet';
               if (value === 0) {
-               return (value * data?.DailyFat / 1)?.toFixed(0);               
+               return (value * data.DailyFat / 1).toFixed(0);
               }
               else {
-                return (value * data?.DailyFat / value)?.toFixed(0);
+                return (value * data.DailyFat / value).toFixed(0);
               }
 
             }}
@@ -429,7 +361,7 @@ const InsigntScreen = () => {
             titleStyle={{ fontSize: 13, fontWeight: 'bold' }}
             progressValueColor={colors.WHITE}
             progressValueStyle={{ fontSize: 25, fontWeight: '300' }}
-            subtitle={'/' + (data?.TDEEFat ? data?.TDEEFat : "0")}
+            subtitle={'/' + (data.TDEEFat ? data.TDEEFat : "0")}
             subtitleColor={'#rgba(252,195,12,1)'}
             subtitleStyle={{ fontSize: 13, fontWeight: 'bold' }}
           />
@@ -439,24 +371,24 @@ const InsigntScreen = () => {
             <Text style={styles.textsubChart}>Last 7 days</Text>
             <View style={styles.containerProgressChart}>
               <FlatList
-                data={chartDataProcess || null}
+                data={chartDataProcess}
                 renderItem={({ item, index }) => {
                   return (
                     <Circular
                       value={
-                        (((item?.calories / (data?.SumCalories + data?.DailyCalories)) * 100) > 100) ? 100 : ((item?.calories / (data?.SumCalories + data?.DailyCalories)) * 100) ? ((item.calories / (data?.SumCalories + data?.DailyCalories)) * 100) : 0
+                        (((item?.calories / tdee) * 100) > 100) ? 100 : ((item?.calories / tdee) * 100) ? ((item.calories / tdee) * 100) : 0
                       }
                       progressFormatter={(value) => {
                         'worklet';
                         if (value === 0) {
-                          return (value * item?.calories / 1)?.toFixed(0);
+                          return (value * item?.calories / 1).toFixed(0);
                         }
                         else {
-                          return (value * item?.calories / value)?.toFixed(0);
+                          return (value * item?.calories / value).toFixed(0);
                         }
 
                       }}
-                      date={new Date(item?.date).getDate()}
+                      date={toShortDate(item.date).split(" ")[1]}
                     />
                   )
                 }}
@@ -476,8 +408,8 @@ const InsigntScreen = () => {
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.GRAYLIGHT }} />
             </View>
             <View style={styles.dateline}>
-              <Text style={styles.textDate}>{new Date(chartDataProcess?.[0]?.date)?.toLocaleString('default', { month: 'short', day: 'numeric' }).split(",").shift()}</Text>
-              <Text style={[styles.textDate, { marginLeft: widthScreen * 0.67 }]}>{new Date(chartDataProcess?.[6]?.date)?.toLocaleString('default', { month: 'short', day: 'numeric' }).split(",").shift()}</Text>
+              <Text style={styles.textDate}>{toShortDate(chartDataProcess[0]?.date)}</Text>
+              <Text style={[styles.textDate, { marginLeft: widthScreen * 0.67 }]}>{toShortDate(chartDataProcess[6]?.date)}</Text>
             </View>
           </View>    
 
@@ -485,35 +417,25 @@ const InsigntScreen = () => {
       <Accordion
         sections={SECTIONS}
         activeSections={activeSections}
-        renderHeader={_renderHeader}
-        renderContent={_renderContent}
-        onChange={(sections) => {setActiveSections(sections)}}
+        renderHeader={renderHeader}
+        renderContent={renderContent}
+        onChange={setActiveSections}
         containerStyle={{ marginTop:heightScreen * 0.05, }}
         underlayColor='transparent'
         touchableComponent={TouchableOpacity}
-        // expandMultiple={true}
         sectionContainerStyle={{paddingBottom:20}}
       />
       </View>
       </ScrollView>}
       <ModalGlobal
-            isVisible = {isVisible}
-            type = {type}
-            onPress={() => {
-                setIsVisible(false);
-                setType('hasPlan');
-                setItemEx(null);
-                setItemFood(null);
-                getTrackingFood();
-                getTrackingEx();
-            }}
-            onPressOK={itemFood? handleDeleteTrackingFood : handleDeleteTrackingEx}
-            lottie={type == 'loading'? require('../../assets/lottie/97930-loading.json'): type == 'success'? require('../../assets/lottie/successplan.json'):require('../../assets/lottie/sure-person.json')}
-            onPressCancel={()=> setIsVisible(false)}
-            loop={loadingModal}
-            stylesIcon={type == 'loading'? styles.loading : type == 'success'? null: styles.hasPlan}
-            text={type == 'loading'? null: type == 'success'? "You've deleted this tracking!": "Do you want to delete this tracking?"}
-        />
+        isVisible={isVisible}
+        type={type}
+        question="Do you want to delete this tracking?"
+        doneText="You've deleted this tracking!"
+        onConfirm={handleDelete}
+        onCancel={() => setIsVisible(false)}
+        onDone={() => setIsVisible(false)}
+      />
     </View>
   )
 }
@@ -537,9 +459,7 @@ const styles = StyleSheet.create({
   },
   containerButton: {
     alignItems: 'center',
-    // marginBottom: 10,
     zIndex: 1,
-
   },
   containerBody: {
     alignItems: 'center',
@@ -599,15 +519,4 @@ const styles = StyleSheet.create({
     color:colors.WHITE,
     fontWeight:'600'
   },
-  hasPlan: {
-    width: widthScreen * 0.5,
-    height: heightScreen * 0.22,
-    marginTop: heightScreen * 0.017
-  },
-  loading: {
-    width: widthScreen * 0.22,
-    height: heightScreen * 0.1,
-    alignSelf: 'center',
-    marginTop:heightScreen * 0.07
-  }
 })

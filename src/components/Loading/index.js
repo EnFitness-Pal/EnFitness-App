@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { View } from 'react-native'
 import React from 'react'
 import { colors } from '../../utility'
 import Lottie from 'lottie-react-native';
@@ -17,5 +17,3 @@ const Loading = () => {
 }
 
 export default Loading
-
-const styles = StyleSheet.create({})

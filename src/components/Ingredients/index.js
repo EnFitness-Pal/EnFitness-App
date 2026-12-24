@@ -8,7 +8,7 @@ const Ingredients = ({ route }) => {
     <View style={styles.container}>
         <FlatList
               data={route.params.data?.extendedIngredients}
-              keyExtractor={(item, index) => index}
+              keyExtractor={(item, index) => index.toString()}
               renderItem={({ item }) => { 
                     return (
                         <View style={{
@@ -33,7 +33,7 @@ const Ingredients = ({ route }) => {
                                     }}
                                 />                                
                             </View>
-                            <Text numberOfLines={1} style={{ width: widthScreen * 0.4 ,color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "500", marginLeft:10}}>{item?.name.charAt(0).toUpperCase() + item?.name.slice(1)}</Text>
+                            <Text numberOfLines={1} style={{ width: widthScreen * 0.4 ,color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "500", marginLeft:10}}>{item?.name ? item.name.charAt(0).toUpperCase() + item.name.slice(1) : ''}</Text>
                             <Text style={{ color: colors.WHITE, fontSize: 16, fontFamily: "Poppins-Bold", fontWeight: "500", marginLeft: "auto" }}>{item?.amount} { item?.unit}</Text>
                         </View>
                     )

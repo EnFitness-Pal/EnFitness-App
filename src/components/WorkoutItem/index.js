@@ -1,14 +1,10 @@
 import {StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useContext } from 'react'
 import FastImage from 'react-native-fast-image'
 import { colors, heightScreen, widthScreen } from '../../utility'
-import { useNavigation } from '@react-navigation/native';
-import { AuthContext } from '../../context/AuthContext';
-import { getAllWorkoutFav } from '../../api/Favorites';
 import { AxiosContext } from '../../context/AxiosContext';
 const WorkoutItem = ({ item, onPress }) => {
-  const navigation = useNavigation();
-  const axiosContext = useContext(AxiosContext);
+  const { person } = useContext(AxiosContext);
   return (
     <TouchableOpacity
       onPress = {onPress}
@@ -28,7 +24,7 @@ const WorkoutItem = ({ item, onPress }) => {
                 <Text style={styles.subtitle}>Category: { item?.Category}</Text>
             </View>
             {
-              (item?.IsPremium === true && axiosContext.person?.IsPremium === false) ? <View style = {styles.premium}>
+              (item?.IsPremium && !person?.IsPremium) ? <View style = {styles.premium}>
             <Text style={styles.titlepremium}>PRO</Text>
             </View> : null
             }
@@ -46,7 +42,6 @@ const styles = StyleSheet.create({
         height: heightScreen * 0.197,
         backgroundColor: colors.SILVER,
         borderRadius: 16,
-        // 375 //812
     },
     image: {
         width: widthScreen * 0.85,

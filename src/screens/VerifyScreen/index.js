@@ -1,5 +1,5 @@
 import { Alert, SafeAreaView, StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { KeycodeInput } from 'react-native-keycode'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import ButtonBack from '../../components/ButtonBack'
@@ -23,7 +23,6 @@ const VerifyScreen = ({ navigation, route }) => {
       Alert.alert('Error', 'Please fill all your code')
       return
     }
-    setTryAgain(false);
     setLoading(true);
     await verify(route.params.email, code)
       .then(res => {
@@ -40,7 +39,6 @@ const VerifyScreen = ({ navigation, route }) => {
           setLoading(false);
         }
       }).catch(err => {
-        console.log('err:', err);
         Alert.alert('Error', apiErrorMessage(err, 'Please check your code again.'));
         setLoading(false);
                 
@@ -48,16 +46,18 @@ const VerifyScreen = ({ navigation, route }) => {
   }
   
 
-    useEffect(() => { 
-      const interval = setInterval(() => {
-        setTimer(timer - 1);
-      }, 1000);
-      if (timer === 0) { 
-        setTryAgain(true);
+    useEffect(() => {
+      if (tryAgain) {
+        return;
       }
-      return () => clearInterval(interval);
-    })
-  
+      if (timer <= 0) {
+        setTryAgain(true);
+        return;
+      }
+      const timeout = setTimeout(() => setTimer(timer - 1), 1000);
+      return () => clearTimeout(timeout);
+    }, [timer, tryAgain]);
+
     if (loading) {
       return (
         <Loading/>
@@ -72,7 +72,7 @@ const VerifyScreen = ({ navigation, route }) => {
         onPress={()=>{navigation.goBack()}} />
       <HeaderGetting
         title1={'Forgot Password?'}
-        title2={'Enter your email address below to get new password.'}
+        title2={'Enter the code we sent to your email.'}
         stylesText={{textAlign: 'left', marginLeft: widthScreen * 0.04, fontWeight: 'bold', fontSize:16}}
         stylesText1={{ marginRight: widthScreen * 0.2}}
         stylesContainer={{flex:1}}
@@ -87,8 +87,8 @@ const VerifyScreen = ({ navigation, route }) => {
         autoCapitalize={'none'}
         autoFocus={true}
         returnKeyType={'done'}
-        onComplete={(code) => { setCode(code) }}
-        onChange={(code) => { setCode(code) }}
+        onComplete={setCode}
+        onChange={setCode}
       />
       {
         tryAgain ?

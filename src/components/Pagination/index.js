@@ -1,7 +1,7 @@
 import {StyleSheet, Animated, View} from 'react-native';
 import React from 'react';
 import { heightScreen, widthScreen, colors } from '../../utility';
-const Pagination = ({data, scrollX, index}) => {
+const Pagination = ({data, scrollX}) => {
   return (
     <View style={styles.container}>
       {data.map((_, idx) => {
@@ -10,12 +10,6 @@ const Pagination = ({data, scrollX, index}) => {
         const dotWidth = scrollX.interpolate({
           inputRange,
           outputRange: [15, 35, 15],
-          extrapolate: 'clamp',
-        });
-
-        const opacity = scrollX.interpolate({
-          inputRange,
-          outputRange: [0.2, 1, 0.1],
           extrapolate: 'clamp',
         });
 
@@ -55,8 +49,5 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginHorizontal: 3,
     backgroundColor: colors.GRAYDARK,
-  },
-  dotActive: {
-    backgroundColor: '#000',
   },
 });

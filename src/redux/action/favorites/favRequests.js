@@ -1,38 +1,23 @@
-import { getAllExerciseFav } from "../../../api/Favorites";
-import { addFavFailure, addFavStart, addFavSuccess, deleteFavFailure, deleteFavStart, deleteFavSuccess, getAllFavFailure, getAllFavStart, getAllFavSuccess } from "../../features/favorites/favSlice"
-import { addExerciseFav } from "../../../api/Favorites";
-import { deleteUserFav } from "../../../api/Favorites";
+import { addExerciseFav, deleteUserFav, getAllExerciseFav } from "../../../api/Favorites";
+import { addFavSuccess, deleteFavSuccess, getAllFavSuccess } from "../../features/favorites/favSlice"
 
+// These reject when the API cannot be reached, so that the caller can say so.
 
 export const getAllFav = async (dispatch, id) => { 
-    dispatch(getAllFavStart());
-    await getAllExerciseFav(id)
-        .then((res) => {
-            dispatch(getAllFavSuccess(res.data?.Exercise));
-        })
-        .catch((err) => { 
-            dispatch(getAllFavFailure());
-        });
+    dispatch(getAllFavSuccess(await getAllExerciseFav(id)));
 }
 
-export const addFav = async (dispatch, id, item) => { 
-    dispatch(addFavStart());
-    await addExerciseFav(id, item)
-        .then((res) => {
-            // dispatch(addFavSuccess(res.data));
-        })
-        .catch((err) => { 
-            dispatch(addFavFailure());
-        });
+export const addFav = async (dispatch, id, exercise) => {
+    const { data } = await addExerciseFav(id, exercise.Id);
+    if (data?.UserFavoritesId) {
+        dispatch(addFavSuccess({ ...exercise, UserFavoritesId: data.UserFavoritesId }));
+    } else {
+        // Without its id the favorite could not be removed again.
+        await getAllFav(dispatch, id);
+    }
 }
 
-export const deleteFav = async (dispatch, item) => { 
-    dispatch(deleteFavStart());
-    await deleteUserFav(item)
-    .then((res) => {
-        dispatch(deleteFavSuccess(item));
-    })
-    .catch((err) => {
-        dispatch(deleteFavFailure());
-    });
+export const deleteFav = async (dispatch, favoriteId) => {
+    await deleteUserFav(favoriteId);
+    dispatch(deleteFavSuccess(favoriteId));
 }

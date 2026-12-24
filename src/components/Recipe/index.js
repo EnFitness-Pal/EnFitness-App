@@ -6,8 +6,8 @@ const Recipe = ({ route }) => {
   return (
     <View style = {styles.container}>
       <FlatList
-        data={route.params.data?.analyzedInstructions[0]?.steps}
-        keyExtractor={item => item.number}
+        data={route.params.data?.analyzedInstructions?.[0]?.steps}
+        keyExtractor={item => String(item.number)}
         renderItem={({ item }) => { 
           return (
             <View style={{

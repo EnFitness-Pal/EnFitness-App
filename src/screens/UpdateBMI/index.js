@@ -1,67 +1,90 @@
-import { Alert, Animated, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useContext, useEffect, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
+import { limitError } from '../../utility/limits';
 import { useSelector } from 'react-redux';
 import ButtonBack from '../../components/ButtonBack';
-import InputBMI from '../../components/InputBMI';
 import { Button } from '@rneui/themed';
 import DropDownPicker from 'react-native-dropdown-picker';
 import Input from '../../components/Input';
+import { updatePerson } from '../../api/Person';
+import { apiErrorMessage } from '../../api/errors';
 import { AxiosContext } from '../../context/AxiosContext';
 import { AuthContext } from '../../context/AuthContext';
 
+// The values are the numbers of the API.
+const ACTIVITY_LEVELS = [
+  { label: 'Sedentary', value: 0 },
+  { label: 'Lightly Active', value: 1 },
+  { label: 'Moderately Active', value: 2 },
+  { label: 'Very Active', value: 3 },
+  { label: 'Extremely Active', value: 4 },
+];
+const WEIGHT_GOALS = [
+  { label: 'Maintain Weight', value: 0 },
+  { label: 'Cutting', value: 1 },
+  { label: 'Bulking', value: 2 },
+];
+const MACRO_NUTRIENTS = [
+  { label: 'Default', value: 0 },
+  { label: 'Moderate Carbohydrates', value: 1 },
+  { label: 'Lower Carbohydrates', value: 2 },
+  { label: 'Higher Carbohydrates', value: 3 },
+];
+
+const inputsOf = (person) => ({
+  height: String(person?.Height ?? ''),
+  weight: String(person?.Weight ?? ''),
+  age: String(person?.Age ?? ''),
+  bodyFat: String(person?.BodyFat ?? ''),
+});
+
 const UpdateBMI = ({navigation}) => {
   const theme = useSelector(state => state.state.theme);
-  const axiosContext = useContext(AxiosContext);
-  const authContext = useContext(AuthContext);
+  const { person, getPersonStack } = useContext(AxiosContext);
+  const { userID } = useContext(AuthContext);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [openGW, setOpenGW] = useState(false);
   const [openM, setOpenM] = useState(false);
-  const [errors, setErrors] = useState(false);
-  const [activity, setActivity] = useState([
-    {label: 'Sedentary', value: 'sedentary'},
-    { label: 'Lightly Active', value: 'lightlyactive' },
-    { label: 'Moderately Active', value: 'moderatelyactive' },
-    { label: 'Very Active', value: 'veryactive' },
-    { label: 'Extremely Active', value: 'extremelyactive' },
-  ]); 
-  const [weightgoal, setWeightgoal] = useState([
-    { label: 'Maintain Weight', value: 'maintainweight' },
-    { label: 'Cutting', value: 'cutting' },
-    { label: 'Bulking', value: 'bulking' },
-  ])
-  const [macronutrient, setMacronutrient] = useState([
-    { label: 'Default', value: 'default' },
-    { label: 'Moderate Carbohydrates', value: 'moderate' },
-    { label: 'Lower Carbohydrates', value: 'lower' },
-    { label: 'Higher Carbohydrates', value: 'higher' },
-  ]);
-  const [valueAc, setValueAc] = useState(
-    axiosContext.person?.ActivityLevel == 0 ? 'sedentary' :
-    axiosContext.person?.ActivityLevel == 1 ? 'lightlyactive' :
-    axiosContext.person?.ActivityLevel == 2 ? 'moderatelyactive' :
-    axiosContext.person?.ActivityLevel == 3 ? 'veryactive' :'extremelyactive');
-  const [valueWg, setValueWg] = useState(
-    axiosContext.person?.WeightGoal == 0 ? 'maintainweight' :
-    axiosContext.person?.WeightGoal == 1 ? 'cutting' : 'bulking');
-  const [valueM, setValueM] = useState(
-    axiosContext.person?.MacroNutrients == 0 ? 'default' :
-    axiosContext.person?.MacroNutrients == 1 ? 'moderate' :
-    axiosContext.person?.MacroNutrients == 2 ? 'lower' : 'higher');
+  const [errors, setErrors] = useState({});
+  const [valueAc, setValueAc] = useState(person?.ActivityLevel ?? 0);
+  const [valueWg, setValueWg] = useState(person?.WeightGoal ?? 0);
+  const [valueM, setValueM] = useState(person?.MacroNutrients ?? 0);
   const [edit, setEdit] = useState(false);
-  const handleEdit = () => {
+  const [inputs, setInputs] = useState(() => inputsOf(person));
+
+  useEffect(() => {
+    if (!person) {
+      getPersonStack(userID);
+    }
+  }, [person, getPersonStack, userID]);
+
+  // The profile may arrive, or change, while this screen is open.
+  useEffect(() => {
+    if (person && !edit) {
+      setInputs(inputsOf(person));
+      setValueAc(person.ActivityLevel ?? 0);
+      setValueWg(person.WeightGoal ?? 0);
+      setValueM(person.MacroNutrients ?? 0);
+    }
+  }, [person, edit]);
+
+  const closePickers = () => {
     setOpen(false);
     setOpenM(false);
     setOpenGW(false);
+  };
+
+  const handleEdit = () => {
+    if (!person) {
+      Alert.alert('One moment', 'Your profile is still loading. Please try again.');
+      return;
+    }
+    closePickers();
+    setErrors({});
     setEdit(!edit);
   };
-  const [inputs, setInputs] = useState({
-    height: (axiosContext.person?.Height).toString(),
-    weight: (axiosContext.person?.Weight).toString(),
-    age: (axiosContext.person?.Age).toString(),
-    bodyfat: (axiosContext.person?.BodyFat).toString(),
-  });
 
   const handleOnchange = (text, input) => {
       setInputs(prevState => ({...prevState, [input]: text}));
@@ -72,82 +95,39 @@ const UpdateBMI = ({navigation}) => {
 
   const handleUpdate = async () => { 
     Keyboard.dismiss();
-    setOpen(false);
-    setOpenM(false);
-    setOpenGW(false);
-    let isValid = true;
-    if (!inputs.height) {
-      handleError('Height is a required field.', 'height');
-      isValid = false;
-    } else if(100 >= Number(inputs.height) || Number(inputs.height) >= 250) {
-        handleError('Height must be between 100 and 170 cm.', 'height');
-        isValid = false;
+    closePickers();
+    const nextErrors = Object.fromEntries(
+      Object.entries(inputs).map(([field, value]) => [field, limitError(field, value)])
+    );
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      return;
     }
-    if (!inputs.weight) { 
-      handleError('Weight is a required field.', 'weight');
-      isValid = false;
-    } else if(30 >= Number(inputs.weight) || Number(inputs.weight) >= 150) {
-        handleError('Weight must be between 30 and 150 kg.', 'weight');
-        isValid = false;
-    }
-    if (!inputs.age) { 
-      handleError('Age is a required field.', 'age');
-      isValid = false;
-    } else if (15 >= Number(inputs.age) || Number(inputs.age) >= 100) {
-        handleError('Age must be between 18 and 100 years.', 'age');
-        isValid = false;
-    }
-    if (!inputs.bodyfat) { 
-      handleError('Body Fat is a required field.', 'bodyfat');
-      isValid = false;
-    } else if (5 >= Number(inputs.bodyfat) || Number(inputs.bodyfat) >= 50) {
-        handleError('Body Fat must be between 5 and 50 %.', 'bodyfat');
-        isValid = false;
-    }
-    if (isValid) {
-      setLoading(true);
-      await axiosContext?.updatePerson(
-        authContext?.userID,
-        axiosContext?.person?.FullName,
-        axiosContext?.person?.Avatar,
-        inputs.age,
-        axiosContext?.person?.Sex,
-        axiosContext?.person?.Description,
-        inputs.height,
-        inputs.weight,
-        inputs.bodyfat,
-        valueAc == 'sedentary' ? 0 :
-          valueAc == 'lightlyactive' ? 1 :
-            valueAc == 'moderatelyactive' ? 2 :
-              valueAc == 'veryactive' ? 3 : 4,
-        valueWg == 'maintainweight' ? 0 :
-          valueWg == 'cutting' ? 1 : 2,
-        valueM == 'default' ? 0 :
-          valueM == 'moderate' ? 1 :
-            valueM == 'lower' ? 2 : 3,
-      )
-        .then(() => {
-          setLoading(false);
-          setEdit(!edit);
-          Alert.alert(
-            'BMI Updated!',
-            'Your BMI has been updated successfully.'
-          );
-        })
-        .catch((error) => {
-          setLoading(false);
-          setEdit(!edit);
-          Alert.alert(
-            'Error!',
-            'Something went wrong. Please try again later.'
-          );
-        });
+    setLoading(true);
+    try {
+      await updatePerson(userID, person, {
+        Height: inputs.height,
+        Weight: inputs.weight,
+        Age: inputs.age,
+        BodyFat: inputs.bodyFat,
+        ActivityLevel: valueAc,
+        WeightGoal: valueWg,
+        MacroNutrients: valueM,
+      });
+      await getPersonStack(userID);
+      setEdit(false);
+      Alert.alert('BMI Updated!', 'Your BMI has been updated successfully.');
+    } catch (err) {
+      Alert.alert('Error!', apiErrorMessage(err, 'Something went wrong. Please try again later.'));
+    } finally {
+      setLoading(false);
     }
   }
   return (
-    <SafeAreaView style={theme == 'dark' ? styles.container : styles.containerlight} onTouchStart={() => {Keyboard.dismiss()}}>
-      <KeyboardAvoidingView behavior='padding'>
-      <View style = {[styles.containerHeader]}>
+    <SafeAreaView style={theme === 'dark' ? styles.container : styles.containerlight} >
+      <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <View style = {styles.containerHeader}>
         <ButtonBack
           onPress={() => navigation.goBack()}
           name='chevron-back'
@@ -155,12 +135,13 @@ const UpdateBMI = ({navigation}) => {
         <Text style={{
           fontSize: 20,
           fontWeight: 'bold',
-          color: theme == 'dark' ? colors.WHITE : colors.BG,
+          color: theme === 'dark' ? colors.WHITE : colors.BG,
           alignSelf: 'center',
         }}>Update BMI</Text>
         <ButtonBack
           onPress={handleEdit}
           name='pencil'
+          accessibilityLabel="Edit"
           styleButton={{backgroundColor: edit? colors.MAIN: colors.BACK}}
         />
       </View>
@@ -172,7 +153,7 @@ const UpdateBMI = ({navigation}) => {
           onChangeText={(text) => handleOnchange(text, 'height')}
           error={errors.height}
           stylesContainer={{ marginBottom:heightScreen * 0.025,alignSelf: 'center'}}
-          stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+          stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
           editable={edit}
         />
         <Input
@@ -183,7 +164,7 @@ const UpdateBMI = ({navigation}) => {
           onChangeText={(text) => handleOnchange(text, 'weight')}
           error={errors.weight}
           stylesContainer={{marginBottom: heightScreen * 0.02, alignSelf: 'center'}}
-          stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+          stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
           editable={edit}
           stylesErrorPointer={{marginTop:-5}}
           stylesErrorContainer={{marginTop:-5}}
@@ -196,20 +177,20 @@ const UpdateBMI = ({navigation}) => {
           onChangeText={(text) => handleOnchange(text, 'age')}
           error={errors.age}
           stylesContainer={{marginBottom: heightScreen * 0.02, alignSelf: 'center'}}
-          stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+          stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
           editable={edit}
           stylesErrorPointer={{marginTop:0}}
           stylesErrorContainer={{marginTop:0}}
         />
         <Input
           title={'Body Fat (%)'}
-          value={inputs.bodyfat}
+          value={inputs.bodyFat}
           keyboardType='numeric'
-          onFocus={() => handleError(null,'bodyfat')}
-          onChangeText={(text) => handleOnchange(text, 'bodyfat')}
-          error={errors.bodyfat}
+          onFocus={() => handleError(null,'bodyFat')}
+          onChangeText={(text) => handleOnchange(text, 'bodyFat')}
+          error={errors.bodyFat}
           stylesContainer={{marginBottom: heightScreen * 0.02, alignSelf: 'center'}}
-          stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+          stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
           editable={edit}
           stylesErrorPointer={{marginTop:-5}}
           stylesErrorContainer={{marginTop:-5}}
@@ -218,19 +199,20 @@ const UpdateBMI = ({navigation}) => {
         <DropDownPicker
           open={open}
           value={valueAc}
-          items={activity}
+          items={ACTIVITY_LEVELS}
+          listMode = "SCROLLVIEW"
           setOpen={setOpen}
           setValue={setValueAc}
           enableOnAndroid={true}
           dropDownDirection='TOP'
-          style={[styles.dropdown, {backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE}]}
+          style={[styles.dropdown, {backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE}]}
           containerStyle={{
             width: widthScreen * 0.85,
             alignSelf: 'center',
             height: heightScreen * 0.05,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
           }}
-          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
           listItemContainerStyle={{
             borderRadius: 20,
             borderBottomWidth: 1,
@@ -238,34 +220,34 @@ const UpdateBMI = ({navigation}) => {
             width: widthScreen * 0.85,
           }}
           arrowIconStyle={{
-            tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
           }}
           dropDownContainerStyle={{
             marginTop: heightScreen * 0.002,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-            borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+            borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
             borderWidth: 0.5,
           }}
           disabled={!edit}
-          theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+          theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
         />
         <Text style={[styles.titleAc, {marginTop:heightScreen * 0.025}]}>Weight Goal</Text>
         <DropDownPicker
           open={openGW}
           value={valueWg}
-          items={weightgoal}
+          items={WEIGHT_GOALS}
           setOpen={setOpenGW}
           setValue={setValueWg}
           dropDownDirection='TOP'
           enableOnAndroid={true}
-          style={[styles.dropdown, {backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE}]}
+          style={[styles.dropdown, {backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE}]}
           containerStyle={{
             width: widthScreen * 0.85,
             alignSelf: 'center',
             height: heightScreen * 0.05,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
           }}
-          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
           listItemContainerStyle={{
             borderRadius: 20,
             borderBottomWidth: 1,
@@ -273,34 +255,34 @@ const UpdateBMI = ({navigation}) => {
             width: widthScreen * 0.85,
           }}
           arrowIconStyle={{
-            tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
           }}
           dropDownContainerStyle={{
             marginTop: heightScreen * 0.002,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-            borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+            borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
             borderWidth: 0.5,
           }}
           disabled={!edit}
           listMode = "SCROLLVIEW"
-          theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+          theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
         />
         <Text style={[styles.titleAc, {marginTop:heightScreen * 0.025}]}>Macro Nutrients</Text>
         <DropDownPicker
           open={openM}
           value={valueM}
-          items={macronutrient}
+          items={MACRO_NUTRIENTS}
           setOpen={setOpenM}
           setValue={setValueM}
           enableOnAndroid={true}
-          style={[styles.dropdown, {backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE}]}
+          style={[styles.dropdown, {backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE}]}
           containerStyle={{
             width: widthScreen * 0.85,
             alignSelf: 'center',
             height: heightScreen * 0.05,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
           }}
-          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
           listItemContainerStyle={{
             borderRadius: 20,
             borderBottomWidth: 1,
@@ -308,20 +290,21 @@ const UpdateBMI = ({navigation}) => {
             width: widthScreen * 0.85,
           }}
           arrowIconStyle={{
-            tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
           }}
           dropDownContainerStyle={{
             marginTop: heightScreen * 0.002,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-            borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+            borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
             borderWidth: 0.5,
           }}
           disabled={!edit}
           listMode = "SCROLLVIEW"
-          theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+          theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
         />
         {edit?<Button
           title={'Update'}
+          loading={loading}
           buttonStyle={{
             backgroundColor: colors.MAIN,
             height: heightScreen * 0.055,
@@ -336,6 +319,7 @@ const UpdateBMI = ({navigation}) => {
           }}
           onPress={handleUpdate}
         />:null}
+      </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   )
@@ -358,10 +342,11 @@ const styles = StyleSheet.create({
     marginHorizontal: widthScreen * 0.05,
     marginBottom: heightScreen * 0.03,
   },
-  containerInput: {
-    marginVertical: widthScreen * 0.05,
-    marginHorizontal: widthScreen * 0.05,
-    width: widthScreen * 0.9,
+  keyboard: {
+    flex: 1,
+  },
+  content: {
+    paddingBottom: heightScreen * 0.04,
   },
   titleAc: {
     fontWeight: 'bold',

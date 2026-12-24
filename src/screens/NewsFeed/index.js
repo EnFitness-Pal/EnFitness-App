@@ -1,120 +1,117 @@
-import { Alert, FlatList, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { colors, heightScreen, widthScreen } from '../../utility';
 import FeedCard from '../../components/FeedCard';
+import ListMessage from '../../components/ListMessage';
 import { useSelector } from 'react-redux';
 import { BottomSheet } from '@rneui/base';
-import ButtonBack from '../../components/ButtonBack';
 import { AuthContext } from '../../context/AuthContext';
 import { deletePost, getAllNewsFeed } from '../../api/NewsFeed';
+import { apiErrorMessage } from '../../api/errors';
 import AnimatedLottieView from 'lottie-react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
 import ModalGlobal from '../../components/ModalGlobal';
+import usePagedList from '../../hooks/usePagedList';
+
+const PAGE_SIZE = 10;
+
+const isVideo = ({ type }) => Boolean(type?.startsWith('video'));
 
 const NewsFeed = ({navigation}) => {
   const theme = useSelector(state => state.state.theme);
+  const { userID } = useContext(AuthContext);
   const [isVisibleDot, setIsVisibleDot] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const [type,setType] = useState('hasPlan');
-  const [loadingModal, setLoadingModal] = useState(false);
-  const [itemFeed, setItemFeed] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const authContext = useContext(AuthContext);
-  const [data, setData] = useState([]);
-  const getAllFeeds = async () =>{
-    setLoading(true);
-    await getAllNewsFeed(authContext.userID, 1, 20)
-    .then((response)=>{
-      setData(response.data.Data);
-      setLoading(false);
-    })
-    .catch((error) =>{
-      console.log(error);
-      setLoading(false);
-    })
-  }
+  const [type, setType] = useState('ask');
+  // The post whose menu is open.
+  const [post, setPost] = useState(null);
+  const load = useCallback((page) => getAllNewsFeed(userID, page, PAGE_SIZE), [userID]);
+  const { items, setItems, loading, refreshing, error, reload, loadMore } = usePagedList(load);
+  const wentToPost = useRef(false);
+  const confirmTimer = useRef();
 
-  const handleDeletePost = async () =>{
-    setLoadingModal(true);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+
+  // Only after writing or editing a post. Reloading each time the tab opens
+  // would lose the place where the user was reading.
+  useFocusEffect(useCallback(() => {
+    if (wentToPost.current) {
+      wentToPost.current = false;
+      reload();
+    }
+  }, [reload]));
+
+  const openPost = (params) => {
+    wentToPost.current = true;
+    navigation.push('CreatePost', params);
+  };
+
+  const handleDeletePost = async () => {
     setType('loading');
-    await deletePost(itemFeed)
-    .then((response) =>{
-      setLoadingModal(false);
-      setType('success')
-    })
-    .catch((error) =>{
-        console.log(error);
-        setLoadingModal(false);
-        setType('hasPlan');
-        setIsVisible(false);
-        Alert.alert('Error','Something went wrong!')
-    })
-  }
-
-  useFocusEffect(useCallback(()=> {
-    getAllFeeds();
-  },[]))
-
+    try {
+      await deletePost(post.Id);
+      setItems((previous) => previous.filter(({ Id }) => Id !== post.Id));
+      setType('success');
+    } catch (err) {
+      setIsVisible(false);
+      Alert.alert('Something went wrong', apiErrorMessage(err, 'Your post was not deleted. Please try again.'));
+    }
+  };
 
   const selectedLibrary = async () => {
-    await launchImageLibrary({
+    const response = await launchImageLibrary({
       presentationStyle:'overFullScreen',
       mediaType: "mixed",
       selectionLimit: 2,
       formatAsMp4: true,
       assetRepresentationMode:'current'
-
-    },(response)=>{
-      if (response.didCancel) {
-        console.log('User cancelled image picker');
-      } else if (response.error) {
-        console.log('ImagePicker Error: ', response.error);
-      } else {
-        console.log('ImagePicker: ', response.assets);
-        navigation.push('CreatePost', {
-          data: response.assets,
-        })
-
-      }
     });
+    if (response.errorCode) {
+      Alert.alert('Something went wrong', response.errorCode === 'permission'
+        ? 'Please allow access to your photos in the settings of your phone.'
+        : 'Could not open your photos. Please try again.');
+      return;
+    }
+    if (response.didCancel || !response.assets?.length) {
+      return;
+    }
+    const image = response.assets.find((asset) => !isVideo(asset));
+    const video = response.assets.find(isVideo);
+    if (response.assets.length > 1 && !(image && video)) {
+      Alert.alert('Only one of each', 'A post can have one picture and one video, so only the first one is used.');
+    }
+    openPost({ image: image?.uri, video: video?.uri });
+  };
 
-  }
+  const renderItem = ({ item }) => (
+    <FeedCard item={item} onPressDot={() => {
+      setPost(item);
+      setIsVisibleDot(true);
+    }}/>
+  );
 
-  const renderItem = ({item}) => {
-    return (
-      <View>
-        <FeedCard item={item} onPressDot={()=>{
-          setIsVisibleDot(true);
-          setItemFeed(item?.Id)
-          }}/>
-      </View>
-    )
-  }
   const renderFooter = () => {
-    return (
+    if (loading && items.length > 0 && !refreshing) {
+      return (
         <AnimatedLottieView
-            source={require('../../assets/lottie/8707-loading.json')}
-            autoPlay
-            loop
-            style={{width: widthScreen * 0.4, alignSelf: 'center'}}
+          source={require('../../assets/lottie/8707-loading.json')}
+          autoPlay
+          loop
+          style={{width: widthScreen * 0.4, alignSelf: 'center'}}
         />
-    )
-}
+      );
+    }
+    return items.length > 0 && error ? <ListMessage error={error} /> : null;
+  };
 
   return (
     <View style ={styles.container}>
       <View style = {styles.containerHeader}>
-      {/* <ButtonBack
-              name='chevron-back'
-              size={28}
-              onPress={() => navigation.goBack()}
-              styleButton={{marginTop:heightScreen * 0.044, backgroundColor:colors.GRAYDARK}}
-          /> */}
         <Text style = {styles.textHeader}>News Feed</Text>
-        <TouchableOpacity onPress={selectedLibrary}>
+        <TouchableOpacity onPress={selectedLibrary} accessibilityRole="button" accessibilityLabel="New post">
         <MaterialCommunityIcons
           name='newspaper-plus'
           size = {35}
@@ -123,7 +120,7 @@ const NewsFeed = ({navigation}) => {
         />
         </TouchableOpacity>
       </View>
-      {loading?
+      {loading && items.length === 0?
       <AnimatedLottieView
       source={require('../../assets/lottie/97930-loading.json')}
       autoPlay
@@ -132,12 +129,16 @@ const NewsFeed = ({navigation}) => {
     /> 
       :
       <FlatList 
-        data={data}
+        data={items}
         renderItem={renderItem}
+        keyExtractor={(item) => String(item.Id)}
         style = {{paddingTop: heightScreen * 0.02}}
-        initialNumToRender={20}
-        maxToRenderPerBatch={20}
-        updateCellsBatchingPeriod={20}
+        ListEmptyComponent={<ListMessage error={error} text="There are no posts yet. Share the first one!" />}
+        ListFooterComponent={renderFooter()}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        refreshing={refreshing}
+        onRefresh={reload}
       />}
       <BottomSheet
       isVisible={isVisibleDot}
@@ -145,12 +146,14 @@ const NewsFeed = ({navigation}) => {
       backdropStyle={{ backgroundColor: 'rgba(0.5, 0.25, 0, 0.2)' }}
       modalProps={{ animationType: 'fade' }}
       onBackdropPress={() => setIsVisibleDot(false)}
-      theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+      theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
     >
-      <View style={[styles.bottomSheet, { backgroundColor: theme == 'dark'? colors.WHITE: colors.BACK}]}>
+      <View style={[styles.bottomSheet, { backgroundColor: theme === 'dark'? colors.WHITE: colors.BACK}]}>
         <TouchableOpacity 
-        onPress={()=>{
-          setIsVisibleDot(false)}}
+        onPress={() => {
+          setIsVisibleDot(false);
+          openPost({ post });
+        }}
         style = {styles.buttonOptions}>
           <View style = {{backgroundColor:colors.GRAYDARK, padding:7, borderRadius:20}}>
           <Ionicons name='ios-person-circle-outline' size={28} color={colors.WHITE} />
@@ -160,7 +163,9 @@ const NewsFeed = ({navigation}) => {
         <TouchableOpacity style = {styles.buttonOptions}
           onPress = {()=>{
             setIsVisibleDot(false)
-            setTimeout(()=>setIsVisible(true),500);
+            setType('ask');
+            // iOS cannot show a modal while the menu is still closing.
+            confirmTimer.current = setTimeout(() => setIsVisible(true), 500);
           }}
         >
           <View style = {{backgroundColor:colors.GRAYDARK, padding:8, borderRadius:20}}>
@@ -179,21 +184,14 @@ const NewsFeed = ({navigation}) => {
       </View>
     </BottomSheet>
     <ModalGlobal
-            isVisible = {isVisible}
-            type = {type}
-            onPress={() => {
-                setIsVisible(false);
-                setItemFeed(null);
-                setType('hasPlan');
-                getAllFeeds();
-            }}
-            onPressOK={handleDeletePost}
-            lottie={type == 'loading'? require('../../assets/lottie/97930-loading.json'): type == 'success'? require('../../assets/lottie/successplan.json'):require('../../assets/lottie/sure-person.json')}
-            onPressCancel={()=> setIsVisible(false)}
-            loop={loadingModal}
-            stylesIcon={type == 'loading'? styles.loading : type == 'success'? null: styles.hasPlan}
-            text={type == 'loading'? null: type == 'success'? "You've deleted this post!": "Do you want to delete this post?"}
-        />
+        isVisible={isVisible}
+        type={type}
+        question="Do you want to delete this post?"
+        doneText="You've deleted this post!"
+        onConfirm={handleDeletePost}
+        onCancel={() => setIsVisible(false)}
+        onDone={() => setIsVisible(false)}
+    />
     </View>
   )
 }
@@ -245,15 +243,4 @@ const styles = StyleSheet.create({
     width: widthScreen,
     alignSelf: 'center',
   },
-  hasPlan: {
-    width: widthScreen * 0.5,
-    height: heightScreen * 0.22,
-    marginTop: heightScreen * 0.017
-  },
-  loading: {
-    width: widthScreen * 0.22,
-    height: heightScreen * 0.1,
-    alignSelf: 'center',
-    marginTop:heightScreen * 0.07
-  }
 })

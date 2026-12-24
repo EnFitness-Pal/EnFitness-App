@@ -9,11 +9,15 @@ const Button = ({
     stylesTitle,
     stylesIcon,
     icon,
-    
+    accessibilityLabel,
+    disabled,
 }) => {
 return (
       <TouchableOpacity 
         onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
         style= {[styles.container, stylesContainer]}
         >
         <Text 
@@ -22,8 +26,7 @@ return (
         {
         icon? <AntDesign
         style= {[styles.icon, stylesIcon]}
-        name = {icon}>
-        </AntDesign>:<></>
+        name = {icon} />: null
        }
       </TouchableOpacity>
   )

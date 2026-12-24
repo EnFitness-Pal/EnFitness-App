@@ -1,4 +1,3 @@
-import { StyleSheet } from 'react-native'
 import React from 'react'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import RecipeDetails from '../../screens/RecipeDetails';
@@ -10,7 +9,6 @@ import Bookmarks from '../../screens/Bookmarks';
 import ExerciseCategories from '../../screens/ExerciseCategories';
 import UpdateProfile from '../../screens/UpdateProfile';
 import UpdateBMI from '../../screens/UpdateBMI';
-import Achievement from '../../screens/Achievement';
 import Settings from '../../screens/Settings';
 import PremiumScreen from '../../screens/PremiumScreen';
 import WorkoutPlanner from '../../screens/WorkoutPlanner';
@@ -57,9 +55,6 @@ const AppStack = () => {
       <Stack.Screen name="Settings" component={Settings} options={{
             headerShown: false,
       }} />
-      <Stack.Screen name="Achievement" component={Achievement} options={{
-            headerShown: false,
-      }} />
       <Stack.Screen name="PremiumScreen" component={PremiumScreen} options={{
             headerShown: false,
       }} />
@@ -93,5 +88,3 @@ const AppStack = () => {
 }
 
 export default AppStack
-
-const styles = StyleSheet.create({})

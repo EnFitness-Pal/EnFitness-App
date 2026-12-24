@@ -1,55 +1,34 @@
-import { StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useEffect, useState } from 'react'
+import { Alert, StyleSheet, Text, View } from 'react-native'
+import React, { useContext, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import FastImage from 'react-native-fast-image'
 import { Button } from '@rneui/themed'
+import { apiErrorMessage } from '../../api/errors'
 import { AuthContext } from '../../context/AuthContext'
 import { addFav, deleteFav } from '../../redux/action/favorites/favRequests'
 import { useDispatch, useSelector } from 'react-redux'
 
-const Exercise = ({ item, index, onPress}) => {
-    const [isCheck, setIsCheck] = useState(false);
-    const [favID, setFavID] = useState(null);
-    const authContext = useContext(AuthContext);
+const Exercise = ({ item, onPress}) => {
+    const { userID } = useContext(AuthContext);
     const [loading, setLoading] = useState(false);
     const dispatch = useDispatch();
-    const favorites = useSelector((state) => state.favorite.favorite);
-    const checkFav = () => { 
-        favorites.forEach(element => {
-            if(element?.Id === item?.Id) {
-                setIsCheck(true);
-                setFavID(element?.UserFavoritesId);
+    const favorite = useSelector((state) => state.favorite.favorite.find(({ Id }) => Id === item?.Id));
+
+    const toggleFavorite = async () => {
+        setLoading(true);
+        try {
+            if (favorite) {
+                await deleteFav(dispatch, favorite.UserFavoritesId);
+            } else {
+                await addFav(dispatch, userID, item);
             }
-        });
-    }    
-
-    const handleAddFav = async () => { 
-        setLoading(true);
-        await addFav(dispatch, authContext?.userID, item?.Id)
-        .then((res) => {
-            setIsCheck(true);
+        } catch (err) {
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Could not update your favorites. Please try again.'));
+        } finally {
             setLoading(false);
-        })
-        .catch((err) => {
-            console.log(err);
-            setLoading(false);
-        });
+        }
     }
 
-    const handleRemoveFav = async () => {
-        setLoading(true);
-        await deleteFav(dispatch,favID)
-        .then(async (res) => {
-            setIsCheck(false);
-            setLoading(false);
-        })
-        .catch((err) => {
-            setLoading(false);
-        });
-    }
-    useEffect(() => {
-        checkFav();
-     }, [isCheck])
   return (
     <View style = {styles.container}>
         <View style = {styles.containerImage}>
@@ -88,6 +67,7 @@ const Exercise = ({ item, index, onPress}) => {
                     alignItems: 'center',
                     justifyContent: 'center',
                 }}
+                accessibilityLabel={`Track ${item?.Name}`}
                 onPress={onPress}
                 loadingProps={{ size: "small", color: colors.BG }}
               />
@@ -101,7 +81,7 @@ const Exercise = ({ item, index, onPress}) => {
                     marginHorizontal: heightScreen * 0.01,
                 }}
                 icon={{
-                    name: isCheck? 'ios-heart': 'heart-outline',
+                    name: favorite? 'ios-heart': 'heart-outline',
                     size: 30,
                     color: colors.WHITE,
                     type: 'ionicon',
@@ -113,13 +93,8 @@ const Exercise = ({ item, index, onPress}) => {
                     justifyContent: 'center',
                 }}
                 loading={loading}
-                  onPress={() => {
-                    if (isCheck) {
-                        handleRemoveFav? handleRemoveFav(favID): null;
-                    } else {
-                        handleAddFav ? handleAddFav(item?.Id):null;
-                    }
-                }}
+                accessibilityLabel={favorite ? `Remove ${item?.Name} from favorites` : `Add ${item?.Name} to favorites`}
+                onPress={toggleFavorite}
               />
         </View>
     </View>

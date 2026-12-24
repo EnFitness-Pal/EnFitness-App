@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import React from 'react'
 import Modal from 'react-native-modal';
 import { colors, heightScreen, widthScreen } from '../../utility';
+import { rankImage } from '../../utility/ranks';
 import Button from '../Button';
 import FastImage from 'react-native-fast-image';
 
@@ -14,14 +15,7 @@ const ModalRanking = ({isVisible, stylesContainer, onPressButton, item}) => {
       >
     <View style = {[styles.container, stylesContainer]}>
         <FastImage
-            source = {item?.TierName === 'Master' ? require('../../assets/rank/master.png'):
-            item?.TierName === 'Bronze' ? require('../../assets/rank/brozone.png'):
-            item?.TierName === 'Silver' ? require('../../assets/rank/silver.png') :
-            item?.TierName === 'Gold' ? require('../../assets/rank/gold.png') :
-            item?.TierName === 'Platinum' ? require('../../assets/rank/platinum.png'):
-            item?.TierName === 'Diamond' ? require('../../assets/rank/diamond.png'):
-            require('../../assets/rank/unranked.png')
-            }
+            source={rankImage(item?.TierName)}
             resizeMode={FastImage.resizeMode.contain}
             style = {styles.image}
         />

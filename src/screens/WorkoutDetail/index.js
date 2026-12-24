@@ -1,8 +1,8 @@
-import { FlatList, Keyboard, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, FlatList, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import React, { useCallback, useContext, useState } from 'react'
 import FastImage from 'react-native-fast-image'
 import ButtonBack from '../../components/ButtonBack'
-import { colors, heightScreen, regexMin, widthScreen } from '../../utility'
+import { colors, heightScreen, widthScreen } from '../../utility'
 import Carousel from 'react-native-snap-carousel';
 import Video from 'react-native-video';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -10,197 +10,129 @@ import FontAwesome5 from 'react-native-vector-icons/FontAwesome5';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Accordion from 'react-native-collapsible/Accordion';
 import CardInfo from '../../components/CardInfo';
+import TrackExerciseModal from '../../components/TrackExerciseModal';
 import { addWorkoutFav, deleteUserFav, getAllWorkoutFav } from '../../api/Favorites'
 import { AuthContext } from '../../context/AuthContext'
 import { useFocusEffect } from '@react-navigation/native'
 import { Button } from '@rneui/themed'
-import Input from '../../components/Input'
-import ReactNativeModal from 'react-native-modal'
-import ButtonAdd from '../../components/Button'
-import AnimatedLottieView from 'lottie-react-native'
-import { TriggerTrackingPoint, getMets, trackingExercise } from '../../api/Tracking'
+import { getMets } from '../../api/Tracking'
+import { apiErrorMessage, userError } from '../../api/errors'
 import { AxiosContext } from '../../context/AxiosContext'
-import ModalRanking from '../../components/ModalRanking'
 import { useSelector } from 'react-redux'
 import DropDownPicker from 'react-native-dropdown-picker'
-const WorkoutDetail = ({ route, navigation }) => {
-  const [activeSections, setActiveSections] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [favID, setFavID] = useState(null);
-  const authContext = useContext(AuthContext);
-  const [loadingModal, setLoadingModal] = useState(false);
-  const [error, setError] = useState(false);
-  const [checkFav, setCheckFav] = useState(false);
-  const [isModalVisible, setModalVisible] = useState(false);
-  const [onSuccess, setOnSuccess] = useState(false);
-  const [minutes, setMinutes] = useState(null);
-  const [modalRank, setModalRank] = useState(false);
-  const [dataRank, setDataRank] = useState([]);
-  const axiosContext = useContext(AxiosContext);
-  const person = axiosContext?.person;
-  const theme = useSelector(state => state.state.theme);
-  const [level, setLevel] = useState([
+
+const LEVELS = [
     { label: 'Lightly Active', value: 'light' },
-    {label: 'Normal', value: 'normal'},
+    { label: 'Normal', value: 'normal' },
     { label: 'Very Active', value: 'extreme' },
-])
-  const [value, setValue] = useState("normal");
-  const [open, setOpen] = useState(false);
+];
 
-  const getWorkoutFav = async () => {
-    setLoading(true)
-    await getAllWorkoutFav(authContext?.userID,'')
-      .then((res) => {
-        res.data?.Workout.map((result) => {
-          if (result?.Id === route.params?.item?.Id) {
-            setCheckFav(true)
-            setFavID(result?.UserFavoritesId)
-            setLoading(false)
-          }
-        setLoading(false)
-        })
-      })
-      .catch((err) => { 
-        console.log(err);
-        setLoading(false)
-      })
-  };
-  const handleAddFav = async () => { 
-    setLoading(true)
-    await addWorkoutFav(authContext?.userID, route.params?.item?.Id)
-      .then((res) => {
-        setCheckFav(true)
-        setLoading(false)
-      })
-      .catch((err) => { 
-        console.log(err.response?.data);
-        setLoading(false)
-      })
-  }
+const renderVideo = ({ item }) => (
+    <Video
+        source={{ uri: item }}
+        style={styles.backgroundVideo}
+        resizeMode="cover"
+        repeat={true}
+        muted={true}
+        paused={true}
+        controls={true}
+        ignoreSilentSwitch={"obey"}
+    />
+);
 
-  const handleRemoveFav = async () => { 
-    setLoading(true)
-    await deleteUserFav(favID)
-      .then((res) => {
-        setCheckFav(false);
-        setLoading(false)
-      })
-      .catch((err) => { 
-        console.log(err.response?.data);
-        setLoading(false);
-      })
-  }
+const WorkoutDetail = ({ route, navigation }) => {
+    const { item: workout } = route.params;
+    const { userID } = useContext(AuthContext);
+    const { person } = useContext(AxiosContext);
+    const theme = useSelector(state => state.state.theme);
+    const [activeSections, setActiveSections] = useState([]);
+    // null when this workout is not a favorite
+    const [favoriteId, setFavoriteId] = useState(null);
+    const [savingFavorite, setSavingFavorite] = useState(false);
+    const [isModalVisible, setModalVisible] = useState(false);
+    const [level, setLevel] = useState('normal');
+    const [open, setOpen] = useState(false);
+    const [readmore, setReadmore] = useState(false)
 
-    const TrackingWorkout = async (min) => { 
-        setLoadingModal(true);
-        Keyboard.dismiss();
-        if (!regexMin.test(min)) {
-            setError('Please enter a valid minutes');
-            setLoadingModal(false);
-            return;
-        } else if(min === null){
-            setError('Please enter minutes');
-            setLoadingModal(false);
-            return;
+    const findFavorite = useCallback(async () => {
+        const favorites = await getAllWorkoutFav(userID, '');
+        return favorites.find(({ Id }) => Id === workout?.Id)?.UserFavoritesId ?? null;
+    }, [userID, workout?.Id]);
 
-        } else {
-        await getMets(
-          route.params.item?.ExerciseName,
-          min,
-          value,
-          person?.Height,
-          person?.Weight,
-          person?.BodyFat,
-          person?.Age,
-          person?.Sex === true ? 'Male' : 'Female'
-        )
-        .then(async (response) => {
-          const METs = response.data?.METs;
-          console.log(METs);
-          const calories = (person?.Weight * METs * min) / (60 * min);
-          await trackingExercise(authContext?.userID, route.params.item?.ExerciseName, Math.ceil(calories), min)
-          .then(async() => {
-            await TriggerTrackingPoint(authContext.userID, "true")
-            .then((response)=>{
-              setDataRank(response.data)
-              if (response.data.IsUpRank){
-                setLoadingModal(false);
-                setOnSuccess(true);
-                setModalVisible(false);
-                setTimeout(()=>setModalRank(true),1000)
-              }
-              else {
-                setOnSuccess(true);
-                setLoadingModal(false);
-              }
-              setValue('normal')
-            })
-            .catch ((err)=>{
-              console.log(err.response?.data)
-            });
-            
-            setOnSuccess(true);
-            setLoadingModal(false);
-          })
-          .catch((error) => {
-            console.log(error);
-            console.log(error.response?.data);
-            setLoadingModal(false);
-          })
-        })
-    }
+    useFocusEffect(useCallback(() => {
+        let current = true;
+        findFavorite()
+            .then((id) => current && setFavoriteId(id))
+            .catch((err) => console.log('Could not load the favorites:', err.message));
+        return () => {
+            current = false;
+        };
+    }, [findFavorite]));
+
+    const toggleFavorite = async () => {
+        setSavingFavorite(true);
+        try {
+            if (favoriteId) {
+                await deleteUserFav(favoriteId);
+                setFavoriteId(null);
+            } else {
+                const { data } = await addWorkoutFav(userID, workout.Id);
+                // Without its id the favorite could not be removed again.
+                setFavoriteId(data?.UserFavoritesId || await findFavorite());
+            }
+        } catch (err) {
+            Alert.alert('Something went wrong', apiErrorMessage(err, 'Could not update your favorites. Please try again.'));
+        } finally {
+            setSavingFavorite(false);
+        }
     };
 
-
-  useFocusEffect(useCallback(()=> {
-    getWorkoutFav();
-    setTimeout(() => setLoading(false),1000)
-  },[checkFav]))
-  
-    const renderVideo = ({ item, index }) => { 
-        return (
-            <Video
-                source={{ uri: item }}
-                style={styles.backgroundVideo}
-                resizeMode="cover"
-                repeat={true}
-                muted={true}
-                paused={true}
-                controls={true}
-                ignoreSilentSwitch={"obey"}
-                playInBackground={true}
-                playWhenInactive={true}
-                />
-        )
-    }
-    const [readmore, setReadmore] = React.useState(false)
+    const getCalories = async (minutes) => {
+        if (!person) {
+            throw userError('Your profile is still loading. Please try again.');
+        }
+        const { data } = await getMets(
+            workout?.ExerciseName,
+            minutes,
+            level,
+            person.Height,
+            person.Weight,
+            person.BodyFat,
+            person.Age,
+            person.Sex === true ? 'Male' : 'Female'
+        );
+        const calories = (person.Weight * data?.METs) / 60;
+        if (!(calories > 0)) {
+            throw userError('The calories of this workout could not be calculated. Please try again.');
+        }
+        return calories;
+    };
 
     const SECTIONS = [
         {
         title: 'First',
-        content: route.params.item?.VideoURL,
+        content: workout?.VideoURL,
         },
         {
         title: 'Second',
-        content: route.params.item?.Steps,
+        content: workout?.Steps,
         },
     ];
 
-    _renderHeader = (section) => {
-      return (
+    const renderHeader = (section, index, isActive) => (
         <CardInfo
-          title={section.title == 'First' ? `Video : ${section.content?.length}` : "Steps"}
+          title={section.title === 'First' ? `Video : ${section.content?.length ?? 0}` : "Steps"}
+          onActive={isActive}
           styleContainer={{
             flex: 1,
-            borderLeftColor: section.title == 'First' ? "#FF6000" : "#009FBD", 
+            borderLeftColor: section.title === 'First' ? "#FF6000" : "#009FBD",
             borderLeftWidth: 5,
             alignSelf: 'center',
           }}
         />
-      );
-    };
+    );
 
-    _renderContent = (section) => { 
+    const renderContent = (section) => {
         if (section.title === 'First') {
         return (
         <View style={styles.containerVideo}>
@@ -214,7 +146,6 @@ const WorkoutDetail = ({ route, navigation }) => {
                 inactiveSlideOpacity={1}
                 enableMomentum={true}
                 activeSlideAlignment={'start'}
-                
             />
         </View>)
     } else {
@@ -222,7 +153,7 @@ const WorkoutDetail = ({ route, navigation }) => {
     <View style={styles.containerContent}>
       <FlatList
         data={section?.content}
-        keyExtractor={item => item}
+        keyExtractor={(item, index) => String(index)}
         renderItem={({ item, index }) => { 
           return (
             <View style={{
@@ -236,7 +167,7 @@ const WorkoutDetail = ({ route, navigation }) => {
             }}>
               <View style = {{ width: widthScreen * 0.1, height: heightScreen * 0.08}}>
                 <Text style={{alignSelf:'center', color: colors.MAIN, fontSize: 12, fontFamily: "Poppins-Bold", fontWeight: "500"}}>Step</Text>
-                      <Text numberOfLines={1} style={{ color: colors.MAIN, fontSize: 30, fontFamily: "Poppins-Bold", fontWeight: "bold", alignSelf: 'center' }}>{index}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.MAIN, fontSize: 30, fontFamily: "Poppins-Bold", fontWeight: "bold", alignSelf: 'center' }}>{index + 1}</Text>
               </View>
               <View style ={{justifyContent:'center', marginLeft:10,width:widthScreen * 0.75, height: heightScreen * 0.2}}>
                 <Text style={{lineHeight: 18 ,color: colors.WHITE, fontSize: 14, fontFamily: "Poppins-Bold", fontWeight: "400"}}>{item}</Text>
@@ -256,7 +187,7 @@ const WorkoutDetail = ({ route, navigation }) => {
         <SafeAreaView style = {styles.containerImg}>    
             <FastImage
             style={styles.containerHeader}
-            source={{uri: route.params.item?.Thumbnail}}
+            source={{uri: workout?.Thumbnail}}
             resizeMode={FastImage.resizeMode.cover}
               />
         <View style= {styles.statusbar}>
@@ -266,7 +197,6 @@ const WorkoutDetail = ({ route, navigation }) => {
         />
         <View style = {{flexDirection:'row'}}>
         <Button
-          // loading={loading}
           icon={{
               name: 'add',
               size: 28,
@@ -286,12 +216,10 @@ const WorkoutDetail = ({ route, navigation }) => {
           }}
           style={{ width: widthScreen * 0.12 }}
           size={'sm'}
-          onPress={() => {
-            setModalVisible(!isModalVisible)
-          }}
+          accessibilityLabel="Track this workout"
+          onPress={() => setModalVisible(true)}
         />
         <Button
-          name = 'share-outline'
           buttonStyle = {{
             backgroundColor: colors.BACK, 
             height: heightScreen * 0.0554,
@@ -299,7 +227,7 @@ const WorkoutDetail = ({ route, navigation }) => {
             borderRadius: 30,
           }}
           icon={{
-            name: checkFav? "ios-heart":'heart-outline',
+            name: favoriteId ? "ios-heart":'heart-outline',
             type: 'ionicon',
             color: colors.WHITE,
           }}
@@ -310,29 +238,24 @@ const WorkoutDetail = ({ route, navigation }) => {
             justifyContent: 'center',
           }}
           style={{ width: widthScreen * 0.12, marginLeft: widthScreen * 0.02 }}
-          onPress={() => {
-              if (checkFav) {
-                handleRemoveFav()
-              } else {
-                handleAddFav()
-              };
-          }}
-          loading={loading}
+          accessibilityLabel={favoriteId ? 'Remove from favorites' : 'Add to favorites'}
+          onPress={toggleFavorite}
+          loading={savingFavorite}
           />
         </View>
         </View>
         </SafeAreaView>
         <ScrollView style = {styles.container}>
         <View style={styles.containerBody}>
-          <Text numberOfLines={1} style={styles.title}>{route.params.item?.ExerciseName}</Text>
-          <Text style={styles.subtitle}>Difficulty: {route.params.item?.Difficulty}</Text>
+          <Text numberOfLines={1} style={styles.title}>{workout?.ExerciseName}</Text>
+          <Text style={styles.subtitle}>Difficulty: {workout?.Difficulty}</Text>
             <Text 
                 numberOfLines={readmore ? null : 5}
                 style={styles.content}>
-                {route.params.item?.Details}
+                {workout?.Details}
             
             </Text>
-            {route.params.item?.Details ?
+            {workout?.Details ?
              <Text onPress = {() => setReadmore(!readmore)} style = {styles.readmore}>{readmore? 'Read less' : 'Read more'}</Text>
                 :   null}
             <View style = {styles.detail}>
@@ -351,7 +274,7 @@ const WorkoutDetail = ({ route, navigation }) => {
                         marginLeft: 10,
                         fontFamily: "Poppins-Bold",
                         color: colors.MAIN,
-                          }}>Category: {route.params.item?.Category}</Text>
+                          }}>Category: {workout?.Category}</Text>
                 </View>
                 <View style={{
                     flexDirection: 'row',
@@ -369,7 +292,7 @@ const WorkoutDetail = ({ route, navigation }) => {
                         marginLeft: 10,
                         fontFamily: "Poppins-Bold",
                         color: colors.MAIN,
-                          }}>Force: {route.params.item?.Force ? route.params.item?.Force : 'None'}</Text>
+                          }}>Force: {workout?.Force ? workout?.Force : 'None'}</Text>
                 </View>
                 <View style={{
                     flexDirection: 'row',
@@ -387,7 +310,7 @@ const WorkoutDetail = ({ route, navigation }) => {
                         marginLeft: 10,
                         fontFamily: "Poppins-Bold",
                         color: colors.MAIN,
-                          }}>Grips: {route.params.item?.Grips ? route.params.item?.Grips: 'None'}</Text>
+                          }}>Grips: {workout?.Grips ? workout?.Grips: 'None'}</Text>
                 </View>
             </View>
               </View>
@@ -395,12 +318,9 @@ const WorkoutDetail = ({ route, navigation }) => {
                 <Accordion
                 sections={SECTIONS}
                 activeSections={activeSections}
-                renderHeader={_renderHeader}
-                renderContent={_renderContent}
-                      onChange={(sections) => {
-                          setActiveSections(sections);
-
-                      }}
+                renderHeader={renderHeader}
+                renderContent={renderContent}
+                onChange={setActiveSections}
                 containerStyle={{ marginTop:heightScreen * 0.05, }}
                 underlayColor='transparent'
                 touchableComponent={TouchableOpacity}
@@ -408,55 +328,26 @@ const WorkoutDetail = ({ route, navigation }) => {
             />
             </View>
         </ScrollView>
-        <ReactNativeModal 
-            animationIn="zoomIn"
-            animationOut="zoomOut"
-            animationInTiming={800}
-            isVisible={isModalVisible}>
-        <View style={styles.modal}>
-            {loadingModal ? <AnimatedLottieView
-                source={require('../../assets/lottie/97930-loading.json')}
-                autoPlay
-                loop
-                style={{ width: 50, height: 50, alignSelf: 'center' }}
-                  /> :
-            <View>
-            {onSuccess? null:<ButtonAdd
-                title="X"
-                stylesContainer={{width: widthScreen * 0.1, height: widthScreen * 0.1, backgroundColor: colors.BG, borderRadius: 20, alignSelf: 'flex-end'}}
-                      onPress={() => {
-                          setModalVisible(!isModalVisible);
-                      }}
-                />}
-              <Text style = {styles.textTracking}>{onSuccess? "Tracking Successful!":"Enter the number of minutes."}</Text>
-              {onSuccess?<AnimatedLottieView 
-                source={require('../../assets/lottie/91001-success.json')} 
-                autoPlay 
-                loop ={false}
-                duration={900}
-                style={{height: 100, width: 100, marginVertical: heightScreen * 0.01, alignSelf: 'center'}}
-              />
-              :
-              <View style={{zIndex:1}}>
-                <Input
-                placeholder="Minutes"
-                placeholderTextColor={colors.GRAYLIGHT}
-                keyboardType="numeric"
-                onChangeText={(text) => setMinutes(text)}
-                value={minutes}
-                error={error}
-                onFocus={() => setError('')}
-                stylesContainer={{width: widthScreen * 0.4, alignSelf: 'center', marginBottom:heightScreen * 0.02}}
-                  />
+        <TrackExerciseModal
+            large
+            isVisible={isModalVisible}
+            name={workout?.ExerciseName}
+            getCalories={getCalories}
+            onClose={() => {
+                setModalVisible(false);
+                setOpen(false);
+                setLevel('normal');
+            }}
+        >
                 <DropDownPicker
                 open={open}
-                value={value}
-                items={level}
+                value={level}
+                items={LEVELS}
                 setOpen={setOpen}
-                setValue={setValue}
+                setValue={setLevel}
                 enableOnAndroid={true}
                   style={[styles.dropdown, {
-                      backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                      backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                       borderColor: open? colors.MAIN:"gray",
                       marginTop: heightScreen * 0.01,
                   }]}
@@ -464,9 +355,9 @@ const WorkoutDetail = ({ route, navigation }) => {
                     width: widthScreen * 0.4,
                     alignSelf: 'center',
                     height: heightScreen * 0.05,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
                 }}
-                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+                textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
                 listItemContainerStyle={{
                     borderRadius: 20,
                     borderBottomWidth: 1,
@@ -474,53 +365,18 @@ const WorkoutDetail = ({ route, navigation }) => {
                     width: widthScreen * 0.4,
                 }}
                 arrowIconStyle={{
-                    tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
                 }}
                 dropDownContainerStyle={{
                     marginTop: heightScreen * 0.02,
-                    backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-                    borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+                    backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+                    borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
                     borderWidth: 0.5,
                 }}
-                theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+                theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
                 listMode='SCROLLVIEW'
-                
             />
-              </View>
-                  
-                  
-                  }
-              {onSuccess?
-              <ButtonAdd
-                stylesContainer={styles.buttonModalSuccess}
-                title="Continue Tracking"
-                type="solid"
-                buttonStyle={{
-                  backgroundColor: colors.MAIN,
-                  borderRadius: 20
-                }}
-                titleStyle={{fontFamily: 'Poppins-Bold', fontSize: 15, fontWeight: 'bold'}}
-                      onPress={() => {
-                          setOnSuccess(false);
-                          setModalVisible(!isModalVisible);
-
-                      }} />
-              :<ButtonAdd
-                stylesContainer={styles.buttonModal}
-                title="Tracking"
-                type="solid"
-                buttonStyle={{
-                  backgroundColor: colors.MAIN,
-                  borderRadius: 20,
-                }}
-                titleStyle={{fontFamily: 'Poppins-Bold', fontSize: 15, fontWeight: 'bold'}}
-                      onPress={() => {TrackingWorkout(minutes)}} />}
-                
-                </View>}</View>
-        </ReactNativeModal>
-        <ModalRanking isVisible={modalRank} onPressButton={()=> {
-            setOnSuccess(false);
-            setModalRank(!modalRank)}} item={dataRank}/>
+        </TrackExerciseModal>
     </View>
   )
 }
@@ -586,7 +442,6 @@ const styles = StyleSheet.create({
         marginTop: heightScreen * 0.02,
         padding: heightScreen * 0.015,
         marginHorizontal: widthScreen * 0.05,
-        
     },
     content: {
         marginHorizontal: widthScreen * 0.05,
@@ -595,7 +450,6 @@ const styles = StyleSheet.create({
         color: colors.WHITE,
     },
     readmore: {
-        // marginTop: heightScreen * 0.005,
         marginHorizontal: widthScreen * 0.05,
         textAlign: 'right',
         fontFamily: "Poppins-Regular",
@@ -606,43 +460,4 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.BG,
     },
-    modal: {
-      alignSelf: 'center',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.BG,
-      width: widthScreen * 0.8,
-      height: heightScreen * 0.4,
-      borderRadius: 20,
-      shadowColor: "#000",
-      shadowOffset: {
-        width: 0,
-        height: 2,
-      },
-      shadowOpacity: 0.25,
-      shadowRadius: 3.84,
-      elevation: 5,
-    },
-    textTracking: {
-      marginTop:heightScreen * 0.02,
-      fontSize: 20,
-      fontFamily: 'Poppins-Bold',
-      fontWeight: 'bold',
-      alignSelf: 'center',
-      color: colors.MAIN,
-    },
-    buttonModal: {
-      width: widthScreen * 0.3,
-      height: heightScreen * 0.05,
-      backgroundColor: colors.MAIN,
-      borderRadius: 20,
-      marginVertical: heightScreen * 0.05
-    },
-    buttonModalSuccess: {
-      width: widthScreen * 0.6,
-      height: heightScreen * 0.05,
-      backgroundColor: colors.MAIN,
-      borderRadius: 20,
-      marginVertical: heightScreen * 0.04, 
-    }
 })

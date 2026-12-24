@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import React from 'react'
-import { colors, heightScreen, widthScreen } from '../../utility'
+import { colors, heightScreen } from '../../utility'
 
 const HeaderGetting = ({title1, title2, stylesText, stylesText1, stylesContainer}) => {
   return (

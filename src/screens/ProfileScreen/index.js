@@ -1,12 +1,9 @@
-import { Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useCallback, useContext, useState } from 'react'
 import { AuthContext } from '../../context/AuthContext'
 import { AxiosContext } from '../../context/AxiosContext';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { baseURL, colors, heightScreen, widthScreen } from '../../utility';
-import { SafeAreaView } from 'react-native';
+import { colors, heightScreen, widthScreen } from '../../utility';
 import FastImage from 'react-native-fast-image';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { Button, Switch } from '@rneui/base';
 import { useDispatch, useSelector } from 'react-redux';
@@ -19,42 +16,36 @@ import { getRankingPerson } from '../../api/Ranking';
 import { apiErrorMessage } from '../../api/errors';
 import { claimPremium } from '../../redux/action/premium/preRequests';
 import { toDay } from '../../utility/dates';
+import { rankImage } from '../../utility/ranks';
 
+const NO_TOTALS = { DailyCalories: 0, SumCalories: 0 };
 
-
-const ProfileScreen = ({route}) => {
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const getTotalTrackingStack = async () => { 
-    setLoading(true)
-    await getTotalTracking(authContext.userID, toDay(new Date()))
-      .then(res => {
-        setData(res.data);
-        setLoading(false)
-      })
-      .catch(err => { 
-        console.log('err:', err);
-        setLoading(false)
-      })
-  }
+const ProfileScreen = () => {
   const navigation = useNavigation();
   const theme = useSelector(state => state.state.theme);
-  const [checked, setChecked] = useState(theme == 'dark' ? true : false);
+  const checked = theme === 'dark';
   const dispatch = useDispatch();
   const authContext = useContext(AuthContext)
   const axiosContext = useContext(AxiosContext);
+  const { userID } = authContext;
+  const [data, setData] = useState(NO_TOTALS);
+  const [loading, setLoading] = useState(true);
   const [rank, setRank] = useState('')
   const [point, setPoint] = useState(0)
-  const handleGetRank = async () =>{
-    await getRankingPerson(authContext.userID)
-    .then((response)=>{
+
+  // What was shown before stays when loading it again fails.
+  useFocusEffect(useCallback(() => {
+    getTotalTracking(userID, toDay(new Date()))
+      .then((response) => setData({ ...NO_TOTALS, ...response.data }))
+      .catch((err) => console.log('Could not load the totals:', err.message))
+      .finally(() => setLoading(false));
+    getRankingPerson(userID)
+      .then((response) => {
         setRank(response.data.CurrentRank);
         setPoint(response.data.CurrentPoint);
-    })
-    .catch((error) =>{
-      console.log('errorRank', error);
-    })
-  }
+      })
+      .catch((err) => console.log('Could not load the rank:', err.message));
+  }, [userID]));
 
   const handleRestorePayment = async () => {
     const { premium, pending, error } = await claimPremium(dispatch, authContext.userID);
@@ -70,17 +61,11 @@ const ProfileScreen = ({route}) => {
   }
 
   const toggleSwitch = () => {
-    setChecked(!checked);
     dispatch(setTheme(checked ? 'light' : 'dark'));
   };
-  useFocusEffect(useCallback(()=> {
-    getTotalTrackingStack();
-    handleGetRank()
-    setLoading(false)
-  },[]))
   return (
-    <ScrollView style={theme == 'dark' ? styles.container: styles.containerlight}>
-      <Text style={[styles.title, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Profile</Text>
+    <ScrollView style={theme === 'dark' ? styles.container: styles.containerlight}>
+      <Text style={[styles.title, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Profile</Text>
       {loading ?
         <AnimatedLottieView
           source={require('../../assets/lottie/97930-loading.json')}
@@ -90,16 +75,16 @@ const ProfileScreen = ({route}) => {
         />:
       <View style={styles.containerHeader}>
         <CircularProgress
-          value={((data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100) > 100 ?
-            100 : (data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100 ?
-                  (data?.DailyCalories / (data?.SumCalories + data?.DailyCalories)) * 100 : 0}
+          value={((data.DailyCalories / (data.SumCalories + data.DailyCalories)) * 100) > 100 ?
+            100 : (data.DailyCalories / (data.SumCalories + data.DailyCalories)) * 100 ?
+                  (data.DailyCalories / (data.SumCalories + data.DailyCalories)) * 100 : 0}
           progressFormatter={(value) => {
             'worklet';
             if (value === 0) {
-            return (value * data?.DailyCalories / 1)?.toFixed(0);               
+            return (value * data.DailyCalories / 1).toFixed(0);
             }
             else {
-              return (value * data?.DailyCalories / value)?.toFixed(0);
+              return (value * data.DailyCalories / value).toFixed(0);
             }
 
           }}
@@ -107,7 +92,7 @@ const ProfileScreen = ({route}) => {
           showProgressValue={false}
           activeStrokeColor={"#A77C06"}
           activeStrokeWidth={8}
-          inActiveStrokeColor={theme == 'dark'? colors.GRAYDARK: colors.GRAYLIGHT}
+          inActiveStrokeColor={theme === 'dark'? colors.GRAYDARK: colors.GRAYLIGHT}
           activeStrokeSecondaryColor={colors.MAIN}
           inActiveStrokeWidth={10}
           progressValueColor={colors.WHITE}
@@ -118,27 +103,20 @@ const ProfileScreen = ({route}) => {
             resizeMode={FastImage.resizeMode.cover}
           />
         <View style = {styles.containerJoined}>
-          <Text style={[styles.textJoined, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Joined</Text>
-          <Text style={[styles.textDate, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>{axiosContext?.person?.EmailConfirmedAt}</Text>
+          <Text style={[styles.textJoined, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Joined</Text>
+          <Text style={[styles.textDate, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>{axiosContext?.person?.EmailConfirmedAt}</Text>
         </View>
       </View>}
-      <Text style={[styles.textName, { color: theme == 'dark' ? colors.WHITE : colors.BG }]}>{axiosContext?.person?.FullName}</Text>
+      <Text style={[styles.textName, { color: theme === 'dark' ? colors.WHITE : colors.BG }]}>{axiosContext?.person?.FullName}</Text>
       <View style={styles.containerBadges}>
         <FastImage
-          source = {rank === 'Master' ? require('../../assets/rank/master.png'):
-                    rank === 'Bronze' ? require('../../assets/rank/brozone.png'):
-                    rank === 'Silver' ? require('../../assets/rank/silver.png') :
-                    rank === 'Gold' ? require('../../assets/rank/gold.png') :
-                    rank === 'Platinum' ? require('../../assets/rank/platinum.png'):
-                    rank === 'Diamond' ? require('../../assets/rank/diamond.png'):
-                    require('../../assets/rank/unranked.png')
-        }
+          source = {rankImage(rank)}
           resizeMode={FastImage.resizeMode.contain}
           style={{ height: widthScreen * 0.1, width: widthScreen * 0.1}}
         />
-        <Text style={[styles.ranked, { color: theme == 'dark' ? colors.WHITE : colors.BG }]}>{rank}</Text>
-        <Text style={[styles.dot, { color: theme == 'dark' ? colors.WHITE : colors.BG }]}>{'\u2B24'}</Text>
-        <Text style={[styles.point, { color: theme == 'dark' ? colors.WHITE : colors.BG }]}>{point == 0 || point == 1? `${point} point`: `${point} points`}</Text>
+        <Text style={[styles.ranked, { color: theme === 'dark' ? colors.WHITE : colors.BG }]}>{rank}</Text>
+        <Text style={[styles.dot, { color: theme === 'dark' ? colors.WHITE : colors.BG }]}>{'\u2B24'}</Text>
+        <Text style={[styles.point, { color: theme === 'dark' ? colors.WHITE : colors.BG }]}>{point} {point > 1 ? 'points' : 'point'}</Text>
       </View>
       <View style = {styles.seperator}/>
       <View style={styles.containerOptions}>
@@ -149,9 +127,9 @@ const ProfileScreen = ({route}) => {
           <Ionicons
             name='person'
             size={30}
-            color={theme == 'dark'? colors.WHITE: colors.BG }
+            color={theme === 'dark'? colors.WHITE: colors.BG }
           />
-          <Text style={[styles.textOption, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Edit Profile</Text>
+          <Text style={[styles.textOption, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Edit Profile</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.containerOption}
@@ -160,9 +138,9 @@ const ProfileScreen = ({route}) => {
           <Ionicons
             name='ios-document-text'
             size={30}
-            color={theme == 'dark'? colors.WHITE: colors.BG }
+            color={theme === 'dark'? colors.WHITE: colors.BG }
           />
-          <Text style={[styles.textOption, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Update BMI</Text>
+          <Text style={[styles.textOption, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Update BMI</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.containerOption}
@@ -171,17 +149,17 @@ const ProfileScreen = ({route}) => {
           <Ionicons
             name='ios-podium'
             size={30}
-            color={theme == 'dark'? colors.WHITE: colors.BG }
+            color={theme === 'dark'? colors.WHITE: colors.BG }
           />
-          <Text style={[styles.textOption, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Ranking</Text>
+          <Text style={[styles.textOption, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Ranking</Text>
         </TouchableOpacity>
         <View style={styles.containerOption}>
           <Ionicons
             name='ios-eye'
             size={30}
-            color={theme == 'dark'? colors.WHITE: colors.BG }
+            color={theme === 'dark'? colors.WHITE: colors.BG }
           />
-          <Text style={[styles.textOption, {color: theme == 'dark'? colors.WHITE: colors.BG }]}>Dark Mode</Text>
+          <Text style={[styles.textOption, {color: theme === 'dark'? colors.WHITE: colors.BG }]}>Dark Mode</Text>
           <Switch
             value={checked}
             onValueChange={toggleSwitch}
@@ -276,7 +254,6 @@ const styles = StyleSheet.create({
     marginLeft: widthScreen * 0.08,
     flexDirection: 'row',
     marginVertical: heightScreen * 0.008,
-    // justifyContent: 'space-between',
   },
   textOption: {
     fontSize: 20,
@@ -318,23 +295,4 @@ const styles = StyleSheet.create({
     marginRight: widthScreen * 0.05,
     marginTop: heightScreen * 0.02
 },
-  hasPlan: {
-    width: widthScreen * 0.5,
-    height: heightScreen * 0.22,
-    marginTop: heightScreen * 0.017
-  },
-  loading: {
-    width: widthScreen * 0.22,
-    height: heightScreen * 0.1,
-    alignSelf: 'center',
-    marginTop:heightScreen * 0.07
-  },
-  icon:{
-    width: widthScreen * 0.3,
-    height: heightScreen * 0.25,
-    marginTop: heightScreen * 0.015,
-  },
-  button:{
-    marginTop:heightScreen * 0.08
-  }
 })

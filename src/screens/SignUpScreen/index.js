@@ -1,10 +1,8 @@
-import { Alert, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useState } from 'react'
-import { colors, heightScreen, regexEmail, regexPassword, widthScreen } from '../../utility'
+import { Alert, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native'
+import React, { useState } from 'react'
+import { colors, regexEmail, regexPassword, PASSWORD_RULE, widthScreen } from '../../utility'
 import Input from '../../components/Input'
-import ButtonBack from '../../components/ButtonBack'
 import Button from '../../components/Button'
-import { AuthContext } from '../../context/AuthContext'
 import { useNavigation } from '@react-navigation/native'
 import { apiErrorMessage } from '../../api/errors'
 import { signUp } from '../../api/Auth/SignUp'
@@ -24,7 +22,7 @@ const SignUpScreen = ({ data }) => {
     const handleError = (error, input) => {
         setErrors(prevState => ({...prevState, [input]: error}));
     };
-    const {setLoading } = useContext(AuthContext);
+    const [loading, setLoading] = useState(false);
 
     const handleSignUp = () => {
         Keyboard.dismiss();
@@ -49,7 +47,7 @@ const SignUpScreen = ({ data }) => {
             handleError('Password is a required field.', 'password');
             isValid = false;
         } else if (!inputs.password.match(regexPassword)) {
-            handleError('Password must be a valid password', 'password');
+            handleError(PASSWORD_RULE, 'password');
             isValid = false;
         }
 
@@ -65,7 +63,7 @@ const SignUpScreen = ({ data }) => {
             signUp(
                 inputs.name,
                 data?.age,
-                data?.gender == 'male' ? true : false,
+                data?.gender === 'male',
                 data?.height,
                 data?.weight,
                 data?.BF,
@@ -74,21 +72,16 @@ const SignUpScreen = ({ data }) => {
                 data?.MN,
                 inputs.email,
                 inputs.password,
-            ).then(res => {
-                Alert.alert('Success', 'Please login to continue!');
+            ).then(() => {
+                Alert.alert('Almost there!', 'We sent you an email. Please open the link in it to confirm your address, then sign in.');
                 navigation.replace('Loging')
-                setLoading(false);
             })
             .catch(err => {
                 Alert.alert('Register Error', apiErrorMessage(err, 'Try register again.'));
-                console.log('err:', err);
-                setLoading(false);
-            })            
+            })
+            .finally(() => setLoading(false));
         }
-
-        
-     }
-
+    }
 
   return (
     <KeyboardAvoidingView style = {styles.container} behavior="padding">
@@ -105,6 +98,9 @@ const SignUpScreen = ({ data }) => {
     <Input
         title="Email"
         placeholder="Enter your email"
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoComplete="email"
         placeholderTextColor={colors.GRAYDARK}
         onFocus={() => handleError(null, 'email')}
         onChangeText={(text) => handleOnchange(text, 'email')}
@@ -130,15 +126,13 @@ const SignUpScreen = ({ data }) => {
         onChangeText={(text) => handleOnchange(text, 'passwordAgain')}
         onSubmitEditing={Keyboard.dismiss}
         error={errors.passwordAgain}
-        
     />
     <View style = {styles.button}>
-        <ButtonBack name={'logo-apple'} styleButton={{marginVertical:heightScreen *0.03}}/>
-        <ButtonBack name={'logo-google'} styleButton={{ marginHorizontal: widthScreen * 0.05}}/>
         <Button
-            title={'Sign up'} 
-            stylesContainer={{width:widthScreen*0.3, marginLeft:widthScreen * 0.2}}
-            onPress = {()=> {handleSignUp()}}
+            title={loading ? 'Please wait' : 'Sign up'}
+            disabled={loading}
+            stylesContainer={{width:widthScreen*0.3, marginLeft:widthScreen * 0.5}}
+            onPress={handleSignUp}
         />
     </View>              
     </ScrollView>
@@ -159,14 +153,6 @@ const styles = StyleSheet.create({
     button: {
         flex: 1,
         flexDirection: 'row',
-        // justifyContent:'space-between',
         alignItems: 'center',
     },
-    textforgot: {
-        fontSize: 15,
-        color: colors.MAIN,
-        textAlign: 'right',
-        fontWeight: 'bold',
-        marginVertical: heightScreen * 0.02,
-    }
 })

@@ -1,47 +1,18 @@
 import { createSlice } from '@reduxjs/toolkit'
 
-const initialState = {
-    premium: [],
-    isPremium: false,
-    isFetching: false,
-    error: false,
-}
-
 export const premiumSlice = createSlice({
     name: 'premium',
-    initialState,
+    initialState: { premium: null },
     reducers: {
-        getPremiumStart: (state) => { 
-            state.isFetching = true;
-        },
         getPremiumSuccess: (state, action) => { 
             state.premium = action.payload;
-            state.isFetching = false;
-        },
-        getPremiumFailure: (state) => { 
-            state.isFetching = false;
-            state.error = true;
-        },
-        updatePremiumStart: (state) => { 
-            state.isFetching = true;
         },
         updatePremiumSuccess: (state, action) => { 
-            state.isFetching = false;
             state.premium = action.payload;
-            state.isPremium = true;
-        },
-        updatePremiumFailure: (state) => { 
-            state.isFetching = false;
-            state.error = true;
         },
     }
 });
 
-export const { getPremiumStart,
-                getPremiumSuccess,
-                getPremiumFailure,
-                updatePremiumStart,
-                updatePremiumSuccess,
-                updatePremiumFailure} = premiumSlice.actions
+export const { getPremiumSuccess, updatePremiumSuccess } = premiumSlice.actions
 
 export default premiumSlice.reducer

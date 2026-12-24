@@ -1,13 +1,18 @@
 import { api } from "../client";
+import { emptyIfNotFound } from "../errors";
 
-export function getAllWorkoutFav(id, difficulty) {
-    return api.get(`/api/user-favorites/${id}/workout-favorites?difficulty=${difficulty}`);
+// These three resolve to a list, which is empty when there are no favorites.
+export async function getAllWorkoutFav(id, difficulty) {
+    const { data } = await api.get(`/api/user-favorites/${id}/workout-favorites?difficulty=${encodeURIComponent(difficulty)}`).catch(emptyIfNotFound);
+    return data?.Workout ?? [];
 }
-export function getAllRecipesFav(id) {
-    return api.get(`/api/user-favorites/${id}/recipes-favorites`);
+export async function getAllRecipesFav(id) {
+    const { data } = await api.get(`/api/user-favorites/${id}/recipes-favorites`).catch(emptyIfNotFound);
+    return data?.Recipes ?? [];
 }
-export function getAllExerciseFav(id) {
-    return api.get(`/api/user-favorites/${id}/exercise-favorites`);
+export async function getAllExerciseFav(id) {
+    const { data } = await api.get(`/api/user-favorites/${id}/exercise-favorites`).catch(emptyIfNotFound);
+    return data?.Exercise ?? [];
 }
 
 export function addWorkoutFav(id, itemId) { 
@@ -20,6 +25,7 @@ export function addExerciseFav(id, itemId) {
     return api.post(`/api/user-favorites/${id}`, {"ExerciseAdminId": itemId});
 }
 
+// Already removed, for example on another phone, counts as removed.
 export function deleteUserFav(favoriteId) { 
-    return api.delete(`/api/user-favorites/${favoriteId}`);
+    return api.delete(`/api/user-favorites/${favoriteId}`).catch(emptyIfNotFound);
 }

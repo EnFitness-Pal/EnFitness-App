@@ -1,12 +1,10 @@
-import { Alert, SafeAreaView, StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useLayoutEffect, useState } from 'react'
+import { Alert, SafeAreaView, StyleSheet } from 'react-native'
+import React, { useState } from 'react'
 import HeaderGetting from '../../components/HeaderGetting'
 import { colors, heightScreen, regexEmail, widthScreen } from '../../utility'
 import ButtonBack from '../../components/ButtonBack'
-import { useNavigation } from '@react-navigation/native'
 import Input from '../../components/Input'
 import Button from '../../components/Button'
-import { AuthContext } from '../../context/AuthContext'
 import { forgot } from '../../api/Auth/Forgot'
 import { apiErrorMessage } from '../../api/errors'
 import Loading from '../../components/Loading'
@@ -31,7 +29,7 @@ const ForgotScreen = ({ navigation }) => {
     }
         setLoading(true);
         forgot(inputs.email)
-            .then(res => {
+            .then(() => {
               Alert.alert('Success', 'If this email has an account, a code has been sent to it.');
               navigation.push('Verify', {
                   email: inputs.email
@@ -39,7 +37,6 @@ const ForgotScreen = ({ navigation }) => {
                 setLoading(false);
             }
         ).catch(err => { 
-                console.log('err:', err);
           Alert.alert('Error', apiErrorMessage(err, 'Please enter your email again.'));
                 setLoading(false);
                 
@@ -68,6 +65,9 @@ const ForgotScreen = ({ navigation }) => {
       <Input
         title={'Email'}
         placeholder={'Enter your email'}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoComplete="email"
         placeholderTextColor={colors.GRAYDARK}
         value={inputs.email}
         error={errors.email}

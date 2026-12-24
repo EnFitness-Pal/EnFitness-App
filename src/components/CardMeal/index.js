@@ -1,38 +1,16 @@
 import {StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import FastImage from 'react-native-fast-image'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import Ionicons from 'react-native-vector-icons/Ionicons'
 import { useNavigation } from '@react-navigation/native'
-import { getRecipeById } from '../../api/Recipes'
-const CardMeal = ({
-  item,
-  index,
-  colorBackground,
-  onPress
-}) => {
-
+const CardMeal = ({ item }) => {
   const navigation = useNavigation();
-  const [data,setData] = useState()
-  const getNutritions = async () => { 
-    await getRecipeById(item?.id)
-      .then((res) => {
-        setData(res.data[0])
-      })
-      .catch((err) => { 
-        console.log(err)
-      })
-  }
-
-  useEffect(() => {
-    getNutritions();
-  },[])
-
 
   return (
     <TouchableOpacity
       onPress = {() => navigation.push('RecipeDetails' , {
-        item: data
+        item: { id: item?.id, title: item?.title }
       })}
       style={[styles.container, { backgroundColor: '#E7DCCD' }]}>
       <View style = {styles.containerIMG}>

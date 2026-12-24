@@ -1,32 +1,31 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import { FlatList, SafeAreaView, StyleSheet, View } from 'react-native'
+import React, { useCallback, useContext, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import { useDispatch, useSelector } from 'react-redux';
 import { getAllFoodFav } from '../../redux/action/favorites/foodRequests';
 import { AuthContext } from '../../context/AuthContext';
-import { getRecipesByIDs } from '../../api/Recipes';
 import FoodRecipe from '../../components/FoodRecipe';
-import { SafeAreaView } from 'react-native';
+import ListMessage from '../../components/ListMessage';
 import { useFocusEffect } from '@react-navigation/native';
 import AnimatedLottieView from 'lottie-react-native';
 
-const FoodFav = ({navigation}) => {
-  const authContext = useContext(AuthContext);
+const FoodFav = () => {
+  const { userID } = useContext(AuthContext);
   const dispatch = useDispatch();
-  const foodIds = useSelector((state) => state.food.foodIds);
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const getAllFood = async () => { 
-    setLoading(true);
-    await getAllFoodFav(dispatch, authContext?.userID);
-    setLoading(false);
-  }
+  const recipes = useSelector((state) => state.food.details);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  useFocusEffect(
-    useCallback(() => { 
-    getAllFood();
-    setTimeout(() => setLoading(false), 1000)
-  }, [navigation]));
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    getAllFoodFav(dispatch, userID)
+      .then(() => current && setError(null))
+      .catch((err) => current && setError(err))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
+  }, [dispatch, userID]));
 
   const renderItem = ({ item, index }) => {
         return (
@@ -39,8 +38,8 @@ const FoodFav = ({navigation}) => {
 
   return (
     <SafeAreaView style = {styles.container}>
-    <View style={[styles.containerBody,{ marginHorizontal: foodIds?.length !== 1 ? 0: widthScreen * 0.05, alignItems: foodIds?.length !== 1 ? 'center': null}]}>
-    {loading ? <AnimatedLottieView
+    <View style={[styles.containerBody,{ marginHorizontal: recipes.length !== 1 ? 0: widthScreen * 0.05, alignItems: recipes.length !== 1 ? 'center': null}]}>
+    {loading && recipes.length === 0 ? <AnimatedLottieView
           source={require('../../assets/lottie/97930-loading.json')}
           autoPlay
           loop
@@ -48,15 +47,14 @@ const FoodFav = ({navigation}) => {
         /> :
           <FlatList
             numColumns={2}
-            data={foodIds}
+            data={recipes}
             renderItem={renderItem}
-            keyExtractor={(item, index) => index.toString()}
+            keyExtractor={(item) => String(item.id)}
+            ListEmptyComponent={<ListMessage error={error} text="You don't have any favorite dishes yet" />}
             columnWrapperStyle={{justifyContent: 'space-between'}}
             showsVerticalScrollIndicator={false}
             maxToRenderPerBatch={10}
             windowSize={10}
-            updateCellsBatchingPeriod={10}
-            
         />}
     </View>
     </SafeAreaView>

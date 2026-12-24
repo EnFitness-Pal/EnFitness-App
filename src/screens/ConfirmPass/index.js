@@ -1,7 +1,7 @@
-import { Alert, SafeAreaView, StyleSheet, Text, View } from 'react-native'
+import { Alert, SafeAreaView, StyleSheet } from 'react-native'
 import React, { useState } from 'react'
 import HeaderGetting from '../../components/HeaderGetting';
-import { colors, heightScreen, regexPassword, widthScreen } from '../../utility';
+import { colors, heightScreen, regexPassword, PASSWORD_RULE, widthScreen } from '../../utility';
 import ButtonBack from '../../components/ButtonBack';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
@@ -23,27 +23,22 @@ const ConfirmPass = ({ route, navigation }) => {
         setErrors(prevState => ({...prevState, [input]: error}));
     };
   const handleConfirm = () => { 
-    if (inputs.password !== inputs.rePassword) {
-      handleError('Password not match', 'rePassword');
-      return;
-    }
     if (!regexPassword.test(inputs.password)) { 
-      handleError('Password must contain at least 1 uppercase, 1 lowercase, 1 number, 1 special character', 'password');
+      handleError(PASSWORD_RULE, 'password');
       return;
     }
-    if (inputs.rePassword.length < 8) {
-      handleError('Password must be at least 6 characters', 'rePassword');
+    if (inputs.password !== inputs.rePassword) {
+      handleError('Password confirmation must match password.', 'rePassword');
       return;
     }
     setLoading(true);
     confirm(route.params.email, route.params.code, inputs.password, inputs.rePassword)
-        .then(res => {
+        .then(() => {
           Alert.alert('Success', 'Please login with your new password.');
           navigation.push('Login');
           setLoading(false);
         }
     ).catch(err => { 
-            console.log('err:', err);
             Alert.alert('Error', apiErrorMessage(err, 'Please check your password again.'));
             setLoading(false);
         })

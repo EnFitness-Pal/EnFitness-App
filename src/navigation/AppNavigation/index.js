@@ -4,25 +4,11 @@ import InfoNavigation from '../infomation'
 import AppStack from '../AppStack'
 import { AuthContext } from '../../context/AuthContext'
 import { NavigationContainer } from '@react-navigation/native'
-import { colors } from '../../utility'
-import Lottie from 'lottie-react-native';
-import VerifyScreen from '../../screens/VerifyScreen'
 import { useSelector } from 'react-redux'
-const AppNavigation = () => {
-    const { loading, token } = useContext(AuthContext);
-    if (loading) {
-        return (
-            <View style={{flex:1,justifyContent:'center', alignItems:'center', backgroundColor:colors.BG}}>
-                <Lottie
-                    source={require('../../assets/lottie/Ejercicio.json')}
-                    autoPlay
-                    loop
-                    style={{width: 250, height: 250}}
-                    />
-            </View>            
-        )
+import Loading from '../../components/Loading'
 
-    }
+const AppNavigation = () => {
+    const { starting, loading, signedIn } = useContext(AuthContext);
     const theme = useSelector(state => state.state.theme);
     useEffect(()=>{
         if (theme === 'dark'){
@@ -32,14 +18,18 @@ const AppNavigation = () => {
         }
     },[theme])
 
+    if (starting) {
+        return <Loading />;
+    }
     return (
-        <NavigationContainer>
-            {token?.RefreshToken ? <AppStack /> : <InfoNavigation />}
-            {/* <AppStack /> */}
-        </NavigationContainer>
+        <>
+            <NavigationContainer>
+                {signedIn ? <AppStack /> : <InfoNavigation />}
+            </NavigationContainer>
+            {/* On top, not instead: unmounting the screens loses what was typed. */}
+            {loading ? <View style={StyleSheet.absoluteFill}><Loading /></View> : null}
+        </>
     )
 }
 
 export default AppNavigation
-
-const styles = StyleSheet.create({})

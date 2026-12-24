@@ -6,42 +6,41 @@ import CreatePlan from '../../components/CreatePlan'
 import FastImage from 'react-native-fast-image'
 import Timeline from 'react-native-timeline-flatlist'
 import MealCard from '../../components/MealCard'
-import { AxiosContext } from '../../context/AxiosContext'
+import ListMessage from '../../components/ListMessage'
 import { AuthContext } from '../../context/AuthContext'
 import { useFocusEffect } from '@react-navigation/native'
 import Button from '../../components/Button'
 import AnimatedLottieView from 'lottie-react-native'
+import { getPlanMeal } from '../../api/Plan'
 
 const MealPlan = ({navigation}) => {
-    const authContext = useContext(AuthContext);
-    const axiosContext = useContext(AxiosContext);
-    const [loading, setLoading] = useState(false);
-    const [dataArray, setDataArray] = useState([]);
+    const { userID } = useContext(AuthContext);
+    const [loading, setLoading] = useState(true);
+    const [plan, setPlan] = useState(null);
+    const [error, setError] = useState(null);
     const [day, setDay] = useState('Day1')
-    const handleGetData = async () => {
-        setLoading(true);
-        await axiosContext.getPlanMeal(authContext.userID)
-        .then((response) =>{
-            setDataArray(response.data)
-            setLoading(false);
-        })
-        .catch((error) => {
-            console.log(error);
-            setLoading(false);
-        });
-    }
-    useFocusEffect(
-        useCallback(() => {
-          handleGetData()
-        }, [day])
-    );
-    for (let i = 1; i <= 7; i++) { 
-        if (dataArray[`Day${i}`] === null) {
-          delete dataArray[`Day${i}`];
-        }
-      }
-    
-    const renderDetail = (rowData, sectionID, rowID) =>{
+
+    useFocusEffect(useCallback(() => {
+        let current = true;
+        getPlanMeal(userID)
+            .then((data) => {
+                if (current) {
+                    setPlan(data);
+                    setError(null);
+                }
+            })
+            .catch((err) => current && setError(err))
+            .finally(() => current && setLoading(false));
+        return () => {
+            current = false;
+        };
+    }, [userID]));
+
+    const days = Object.keys(plan ?? {}).filter((key) => key.startsWith('Day') && plan[key]);
+    const shownDay = days.includes(day) ? day : days[0];
+    const shown = plan?.[shownDay];
+
+    const renderDetail = (rowData) => {
             return (
                 <View style = {{flex:1}}>
                     <Text style={styles.titlePlan}>{rowData?.title}</Text>
@@ -52,7 +51,6 @@ const MealPlan = ({navigation}) => {
                         minutes={rowData?.ReadyInMinutes}
                         stylesContainer={{marginTop: heightScreen * 0.02, marginRight:widthScreen * 0.04}}
                         item={rowData}
-                        
                     />
                 </View>
             )
@@ -94,18 +92,18 @@ const MealPlan = ({navigation}) => {
                 loop
                 style={{ width: 50, height: 50, alignSelf: 'center' }}
                   />:
-        dataArray?.length !== 0?
-        <>
+        days.length > 0?
         <View>
         <View style={styles.containerDay}>
           <FlatList
-            data={Object.keys(dataArray)}
+            data={days}
+            keyExtractor={(item) => item}
             renderItem={({ item }) =><Button
                     title={item.replace('Day', 'Day ')}
                     stylesContainer={{
                       width: widthScreen * 0.18,
                       height: heightScreen * 0.035,
-                      backgroundColor: day === item?colors.MAIN: colors.GRAYICON,
+                      backgroundColor: shownDay === item?colors.MAIN: colors.GRAYICON,
                       marginRight: widthScreen * 0.01,
 
                     }}
@@ -124,13 +122,13 @@ const MealPlan = ({navigation}) => {
             />
             <View style = {{alignSelf:'center'}}>
                 <Text style = {{color:colors.WHITE, fontSize:17, fontFamily:'Poppins', fontWeight:'500'}}>
-                    {Math.floor(dataArray?.[day]?.Calories)} Calories</Text>
-                <Text style = {{color:colors.WHITE, fontSize:15, fontFamily:'Poppins', fontWeight:'500'}}>{Math.floor(dataArray?.[day]?.Carbohydrates)}g Carbs, {Math.floor(dataArray?.[day]?.Fat)}g Fat, {Math.floor(dataArray?.[day]?.Protein)}g Protein</Text>
+                    {Math.floor(shown?.Calories ?? 0)} Calories</Text>
+                <Text style = {{color:colors.WHITE, fontSize:15, fontFamily:'Poppins', fontWeight:'500'}}>{Math.floor(shown?.Carbohydrates ?? 0)}g Carbs, {Math.floor(shown?.Fat ?? 0)}g Fat, {Math.floor(shown?.Protein ?? 0)}g Protein</Text>
             </View>
         </View>
         <View>
         <Timeline
-            data={dataArray?.[day]?.MealPlan}
+            data={shown?.MealPlan ?? []}
             isUsingFlatlist={false}
             showTime={false}
             style={{marginTop:heightScreen * 0.02, left: widthScreen * 0.05}}
@@ -142,7 +140,7 @@ const MealPlan = ({navigation}) => {
             renderFullLine={true}
         />
         </View>
-        </View></>:<Text style = {styles.textwarn}>You don't have any meal plan!</Text>}
+        </View>:<ListMessage error={error} text="You don't have any meal plan!" />}
         </ScrollView>
     </SafeAreaView>
   )
@@ -196,12 +194,4 @@ const styles = StyleSheet.create({
         marginTop:heightScreen * 0.01,
         marginHorizontal: widthScreen * 0.02,
     },
-    textwarn:{
-        marginTop: heightScreen * 0.03,
-        alignSelf:'center',
-        fontSize: 16,
-        fontFamily:'Poppins',
-        color:colors.WHITE,
-        fontWeight:'600'
-      }
 })

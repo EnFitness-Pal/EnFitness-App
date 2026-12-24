@@ -1,63 +1,80 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
-import { SafeAreaView } from 'react-native'
+import { Alert, FlatList, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import CreatePlan from '../../components/CreatePlan'
 import WorkoutPlanCard from '../../components/WorkoutPlanCard'
 import Button from '../../components/Button'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
-import { ScrollView } from 'react-native'
 import FastImage from 'react-native-fast-image'
 import WorkoutAdmin from '../../components/WorkoutAdmin'
 import { planData } from '../../assets/PlanData'
-import { AxiosContext } from '../../context/AxiosContext'
 import { AuthContext } from '../../context/AuthContext'
 import AnimatedLottieView from 'lottie-react-native'
 import ReactNativeModal from 'react-native-modal'
-import { TriggerTrackingPoint, trackingExercise } from '../../api/Tracking'
+import { addTrackingPoint, trackingExercise } from '../../api/Tracking'
+import { getPlan } from '../../api/Plan'
+import { apiErrorMessage } from '../../api/errors'
 import ButtonBack from '../../components/ButtonBack'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import ListMessage from '../../components/ListMessage'
 import ModalRanking from '../../components/ModalRanking'
 
 const PlanScreen = () => {
   const navigation = useNavigation();
-  const axiosContext = useContext(AxiosContext)
-  const authContext = useContext(AuthContext)
+  const { userID } = useContext(AuthContext)
   const [day, setDay] = useState('Day1')
-  const data = planData;
-  const [loading, setLoading] = useState(false)
-  const [dataArray, setDataArray] = useState([]);
+  const [loading, setLoading] = useState(true)
+  const [plan, setPlan] = useState(null);
+  const [error, setError] = useState(null);
   const [loadingTracking, setLoadingTracking] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [modalRank, setModalRank] = useState(false);
-  const [dataRank, setDataRank] = useState([]);
+  const [dataRank, setDataRank] = useState(null);
+  const rankTimer = useRef();
 
-  const handleGetDataArray = async () => {
-      setLoading(true);
-      await axiosContext.getPlan(authContext.userID)
-      .then((response) =>{
-          setDataArray(response.data)
-          setLoading(false);
+  useEffect(() => () => clearTimeout(rankTimer.current), []);
+
+  const days = Object.keys(plan ?? {}).filter((key) => key.startsWith('Day') && plan[key]?.length > 0);
+  const shownDay = days.includes(day) ? day : days[0];
+
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    getPlan(userID)
+      .then((data) => {
+        if (current) {
+          setPlan(data);
+          setError(null);
+        }
       })
-      .catch((error) => {
-          console.log(error);
-          setLoading(false);
-      });
-  }
+      .catch((err) => current && setError(err))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
+  }, [userID]));
 
-    for (let i = 1; i <= 7; i++) { 
-      if (dataArray[`Day${i}`] === null) {
-        delete dataArray[`Day${i}`];
-      }
+  // Resolves to whether the exercise was tracked.
+  const submitExercise = async (item) => {
+    const minutes = Number(item.Minutes);
+    setLoadingTracking(true);
+    setIsVisible(true);
+    try {
+      await trackingExercise(userID, item.ExerciseName, Math.floor(Number(item.TotalCalories) / minutes) || 0, minutes);
+    } catch (err) {
+      setIsVisible(false);
+      Alert.alert('Something went wrong', apiErrorMessage(err, 'Your exercise was not tracked. Please try again.'));
+      return false;
     }
+    const newRank = await addTrackingPoint(userID);
+    setLoadingTracking(false);
+    if (newRank) {
+      setDataRank(newRank);
+      setIsVisible(false);
+      // iOS cannot show a modal while another one is still closing.
+      rankTimer.current = setTimeout(() => setModalRank(true), 1000);
+    }
+    return true;
+  };
 
-  
-
-  useFocusEffect(
-      useCallback(() => {
-        handleGetDataArray()
-      }, [day])
-  );
   return (
     <SafeAreaView style = {styles.container}>
       <ScrollView>
@@ -95,17 +112,18 @@ const PlanScreen = () => {
                 loop
                 style={{ width: 50, height: 50, alignSelf: 'center' }}
                   />:
-          dataArray.length !== 0?
+          days.length > 0?
           <>
           <View style={styles.containerDay}>
           <FlatList
-            data={Object.keys(dataArray).filter(key => key.startsWith('Day'))}
+            data={days}
+            keyExtractor={(item) => item}
             renderItem={({ item }) =><Button
                     title={item.replace('Day', 'Day ')}
                     stylesContainer={{
                       width: widthScreen * 0.18,
                       height: heightScreen * 0.035,
-                      backgroundColor: day === item?colors.MAIN: colors.GRAYICON,
+                      backgroundColor: shownDay === item?colors.MAIN: colors.GRAYICON,
                       marginRight: widthScreen * 0.01,
 
                     }}
@@ -117,42 +135,15 @@ const PlanScreen = () => {
             style = {{marginTop: heightScreen * 0.02, marginHorizontal: widthScreen * 0.05}}
           />
         </View>
-        <View style = {{}}>
-          <FlatList
-            data={dataArray[day]}
-            renderItem={({ item }) => <WorkoutPlanCard 
-              item={item} 
-              submitCountdown = {async ()=>{
-                // setDataWorkout(item)
-                setLoadingTracking(true);
-                setIsVisible(true);
-                await trackingExercise(authContext?.userID, item?.ExerciseName, Math.floor(Number(item?.TotalCalories) / Number(item?.Minutes)), Number(item?.Minutes))
-                  .then(async (res) => { 
-                      await TriggerTrackingPoint(authContext.userID, "true")
-                      .then((response)=>{
-                        setDataRank(response.data)
-                        if (response.data.IsUpRank){
-                          setLoadingTracking(false);
-                          setIsVisible(false);
-                          setTimeout(()=>setModalRank(true),1000)
-                        }
-                      })
-                      .catch ((err)=>{
-                        console.log(err.response?.data)
-                      });
-                      setLoadingTracking(false);
-                    })
-                  .catch((err) => { 
-                    console.log('errorTrackingWK', err.response);
-                    setLoadingTracking(false);
-                  })
-              }}/>}
+        <FlatList
+            data={plan[shownDay]}
+            keyExtractor={(item) => String(item.Id)}
+            renderItem={({ item }) => <WorkoutPlanCard item={item} submitCountdown={() => submitExercise(item)}/>}
             horizontal
             showsHorizontalScrollIndicator={false}
-          />
-          </View>
+        />
         </>
-        : <Text style = {styles.textwarn}>You don't have any workout plan!</Text>
+        : <ListMessage error={error} text="You don't have any workout plan!" />
         }
         <View style = {styles.seperator}/>
         <View style = {styles.containerPlan}>
@@ -170,14 +161,13 @@ const PlanScreen = () => {
             <Text style = {[styles.textplan,{fontSize:14, marginLeft: widthScreen * 0.05}]}>Recommended for you</Text>
         </View>
         <FlatList
-          data={data}
+          data={planData}
           horizontal
           showsHorizontalScrollIndicator={false}
           renderItem={({ item }) => {
             return (
               <View style = {{marginLeft: heightScreen * 0.015}}>
-              <WorkoutAdmin item={item}
-               />
+              <WorkoutAdmin item={item} />
               </View>
             )
           }}
@@ -209,12 +199,10 @@ const PlanScreen = () => {
           <Button
             stylesContainer={styles.buttonModal}
             title="Continue Tracking"
-            titleStyle={{fontFamily: 'Poppins-Bold', fontSize: 15, fontWeight: 'bold'}}
-            onPress={() => setIsVisible(!isVisible)} />
+            onPress={() => setIsVisible(false)} />
         </View>}
       </ReactNativeModal>
-      <ModalRanking isVisible={modalRank} onPressButton={()=> {
-            setModalRank(!modalRank)}} item={dataRank}/>
+      <ModalRanking isVisible={modalRank} onPressButton={() => setModalRank(false)} item={dataRank}/>
     </SafeAreaView>
   )
 }
@@ -285,12 +273,4 @@ const styles = StyleSheet.create({
     marginVertical: heightScreen * 0.02,
     marginTop: heightScreen * 0.05
   },
-  textwarn:{
-    marginTop: heightScreen * 0.03,
-    alignSelf:'center',
-    fontSize: 16,
-    fontFamily:'Poppins',
-    color:colors.WHITE,
-    fontWeight:'600'
-  }
 })

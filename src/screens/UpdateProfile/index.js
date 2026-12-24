@@ -1,4 +1,4 @@
-import { Alert, Animated, Keyboard, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, Animated, Keyboard, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { useSelector } from 'react-redux';
 import { colors, heightScreen, widthScreen } from '../../utility';
@@ -10,38 +10,55 @@ import DropDownPicker from 'react-native-dropdown-picker';
 import { BottomSheet, Button } from '@rneui/base';
 import { AuthContext } from '../../context/AuthContext';
 import { AxiosContext } from '../../context/AxiosContext';
+import { updatePerson } from '../../api/Person';
+import { apiErrorMessage } from '../../api/errors';
+import { uploadFile } from '../../services/upload';
 import ImagePicker from 'react-native-image-crop-picker'
-import storage from '@react-native-firebase/storage'
 import ReactNativeModal from 'react-native-modal';
 import { AnimatedCircularProgress } from 'react-native-circular-progress';
+
+const GENDERS = [
+  {label: 'Male', value: 'male'},
+  {label: 'Female', value: 'female'}
+];
+
+const inputsOf = (person) => ({
+  name: person?.FullName ?? '',
+  email: person?.EmailAddress ?? '',
+  description: person?.Description ?? '',
+});
 
 const UpdateProfile = ({ navigation }) => {
   const headerMotion = useRef(new Animated.Value(0)).current;
   const theme = useSelector(state => state.state.theme);
-  const authContext = useContext(AuthContext);
-  const axiosContext = useContext(AxiosContext);
+  const { userID } = useContext(AuthContext);
+  const { person, getPersonStack } = useContext(AxiosContext);
   const [loading, setLoading] = useState(false);
   const [isVisible, setVisible] = useState(false);
-  const [isVisibleModal,setVisibleModal] = useState(false);
   const [isVisibleImage, setIsVisibleImage] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [transferred, setTransferred] = useState(0);
-  const [gender, setGender] = useState([
-    {label: 'Male', value: 'male'},
-    {label: 'Female', value: 'female'}
-  ]); 
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(axiosContext?.person?.Sex == true ? 'male' : 'female');
+  const [value, setValue] = useState(person?.Sex ? 'male' : 'female');
   const [edit, setEdit] = useState(false);
   const [errors, setErrors] = useState({});
+  // A new picture on the phone that is not uploaded yet.
   const [image, setImage] = useState(null);
-  const [inputs, setInputs] = useState({
-    image: axiosContext?.person?.Avatar,
-    name: axiosContext?.person?.FullName,
-    email: axiosContext?.person?.EmailAddress,
-    description: axiosContext?.person?.Description,
-  });
+  const [inputs, setInputs] = useState(() => inputsOf(person));
+  const picture = image ?? person?.Avatar;
 
+  useEffect(() => {
+    if (!person) {
+      getPersonStack(userID);
+    }
+  }, [person, getPersonStack, userID]);
+
+  // The profile may arrive, or change, while this screen is open.
+  useEffect(() => {
+    if (person && !edit) {
+      setInputs(inputsOf(person));
+      setValue(person.Sex ? 'male' : 'female');
+    }
+  }, [person, edit]);
 
   const handleOnchange = (text, input) => {
       setInputs(prevState => ({...prevState, [input]: text}));
@@ -51,51 +68,14 @@ const UpdateProfile = ({ navigation }) => {
   };
 
   const handleEdit = () => { 
+    if (!person) {
+      Alert.alert('One moment', 'Your profile is still loading. Please try again.');
+      return;
+    }
+    setImage(null);
+    setErrors({});
     setEdit(!edit);
   }
-
-
-  const uploadImage = async () => {
-    const uploadUri = image;
-    let filename = uploadUri.substring(uploadUri.lastIndexOf('/') + 1);
-    const extension = filename.split('.').pop(); 
-    const name = filename.split('.').slice(0, -1).join('.');
-    filename = name + Date.now() + '.' + extension;
-    setUploading(true);
-    setTransferred(0);
-    const storageRef = storage().ref(`avatars/${filename}`);
-    const task = storageRef.putFile(uploadUri);
-
-    task.on('state_changed', (taskSnapshot) => {
-      console.log(
-        `${taskSnapshot.bytesTransferred} transferred out of ${taskSnapshot.totalBytes}`,
-      );
-
-      setTransferred(
-        Math.round(taskSnapshot.bytesTransferred / taskSnapshot.totalBytes) *
-          100,
-      );
-    });
-
-    try {
-      await task;
-
-      const url = await storageRef.getDownloadURL();
-
-      setUploading(false);
-      setImage(null);
-      return url;
-
-    } catch (e) {
-      console.log(e);
-      return null;
-    }
-
-  };
-
-  const handleChoosePhoto = () => { 
-    setVisible(true);
-  };
 
   const handleUpdate = async () => { 
     Keyboard.dismiss();
@@ -114,93 +94,38 @@ const UpdateProfile = ({ navigation }) => {
         handleError('Description must be at least 3 characters.', 'description');
         isValid = false;
     }
-    if (isValid) {
-      if (image == null) {
-        setLoading(true);
-        await axiosContext?.updatePerson(
-          authContext?.userID,
-          inputs.name,
-          axiosContext?.person?.Avatar,
-          axiosContext?.person?.Age,
-          value == "male" ? true : false,
-          inputs.description,
-          axiosContext?.person?.Height,
-          axiosContext?.person?.Weight,
-          axiosContext?.person?.BodyFat,
-          axiosContext?.person?.ActivityLevel,
-          axiosContext?.person?.WeightGoal,
-          axiosContext?.person?.MacroNutrients,
-        ).then((response) => {
-          setLoading(false);
-          setEdit(!edit);
-          Alert.alert(
-            'Profile Updated!',
-            'Your profile has been updated successfully.'
-          );
-        }).catch((error) => {
-          console.log(error);
-          setLoading(false);
-          setEdit(!edit);
-          Alert.alert(
-            'Error!',
-            'Something went wrong. Please try again later.'
-          );
-        });
-      }
-      else {
-        setVisibleModal(true)
-        setLoading(true)
-        const imageUrl = await uploadImage();
-        await axiosContext?.updatePerson(
-          authContext?.userID,
-          inputs.name,
-          imageUrl,
-          axiosContext?.person?.Age,
-          value == "male" ? true : false,
-          inputs.description,
-          axiosContext?.person?.Height,
-          axiosContext?.person?.Weight,
-          axiosContext?.person?.BodyFat,
-          axiosContext?.person?.ActivityLevel,
-          axiosContext?.person?.WeightGoal,
-          axiosContext?.person?.MacroNutrients,      
-        )
-        .then((response) => {
-          setVisibleModal(false);
-          setLoading(false);
-          setEdit(!edit);
-          Alert.alert(
-            'Profile Updated!',
-            'Your profile has been updated successfully.'
-          );
-        })
-        .catch((error) => {
-          console.log(error);
-          setEdit(!edit);
-          setVisibleModal(false);
-          setLoading(false);
-          Alert.alert(
-            'Error!',
-            'Something went wrong. Please try again later.'
-          );
-        });
-      }
-
+    if (!isValid) {
+      return;
+    }
+    setTransferred(0);
+    setLoading(true);
+    try {
+      // When the upload fails nothing is saved, so the old picture stays.
+      const avatar = image ? await uploadFile(image, 'avatars', setTransferred) : person.Avatar;
+      await updatePerson(userID, person, {
+        FullName: inputs.name,
+        Avatar: avatar,
+        Sex: value === 'male',
+        Description: inputs.description,
+      });
+      await getPersonStack(userID);
+      setImage(null);
+      setEdit(false);
+      Alert.alert('Profile Updated!', 'Your profile has been updated successfully.');
+    } catch (err) {
+      Alert.alert('Error!', apiErrorMessage(err, 'Something went wrong. Please try again later.'));
+    } finally {
+      setLoading(false);
     }
   };
-  const animatedKeyBoard = (motion, value, duration) => {
-    Animated.timing(
-          motion,
-          {
-              toValue:value,
-              duration: duration,
-              speed: Platform.OS == 'ios'? 60 : 50,
-              useNativeDriver:false
-              
-          }
-      ).start();
+  const animatedKeyBoard = (motion, toValue, duration) => {
+    Animated.timing(motion, {
+      toValue,
+      duration,
+      useNativeDriver: false,
+    }).start();
   }
-  // hanlde to avoid view when showing key board
+  // Moves the page up while the keyboard is open.
   useEffect(()=> {
       const SHOW_KEYBOARD_EVENT = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
       const HIDE_KEYBOARD_EVENT = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
@@ -214,26 +139,27 @@ const UpdateProfile = ({ navigation }) => {
           showSubscription.remove()
           hideSubscription.remove();
       }
-      
-  },[]);
+  },[headerMotion]);
 
-  const choosePhotoFromLibrary = () => {
-    ImagePicker.openPicker({
-      width: 300,
-      height: 300,
-      cropping: true,
-      compressImageQuality: 0.7,
-    }).then((image) => {
-      const imageUri = image.path;
-      setImage(imageUri);
-      setInputs({...inputs, image: imageUri});
-      setVisible(false)
-      axiosContext?.getPersonStack(authContext?.userID);
-    });
+  const choosePhotoFromLibrary = async () => {
+    try {
+      const { path } = await ImagePicker.openPicker({
+        width: 300,
+        height: 300,
+        cropping: true,
+        compressImageQuality: 0.7,
+      });
+      setImage(path);
+      setVisible(false);
+    } catch (err) {
+      if (err.code !== 'E_PICKER_CANCELLED') {
+        Alert.alert('Something went wrong', 'Could not open your photos. Please allow access to them in the settings of your phone.');
+      }
+    }
   };
 
   return (
-    <SafeAreaView style = {theme == 'dark' ? styles.container: styles.containerlight} onTouchStart={()=>setOpen(false)}>
+    <SafeAreaView style = {theme === 'dark' ? styles.container: styles.containerlight} onTouchStart={()=>setOpen(false)}>
     <ScrollView>
       <Animated.View style = {[styles.containerHeader, {marginTop: headerMotion}]}>
         <ButtonBack
@@ -243,21 +169,22 @@ const UpdateProfile = ({ navigation }) => {
         <Text style={{
           fontSize: 20,
           fontWeight: 'bold',
-          color: theme == 'dark' ? colors.WHITE : colors.BG,
+          color: theme === 'dark' ? colors.WHITE : colors.BG,
           alignSelf: 'center',
         }}>Update Profile</Text>
         <ButtonBack
           onPress={handleEdit}
           name='pencil'
+          accessibilityLabel="Edit"
           styleButton={{backgroundColor: edit? colors.MAIN: colors.BACK}}
         />
       </Animated.View>
-    <View style = {[styles.containerImage]}>
+    <View style = {styles.containerImage}>
       <FastImage
         style={{height: widthScreen * 0.26, width: widthScreen * 0.26, borderRadius: 60,}}
-        source={{uri: inputs?.image}}
+        source={{uri: picture}}
         />        
-      {edit?<TouchableOpacity onPress={handleChoosePhoto} style={styles.buttonCamera}>
+      {edit?<TouchableOpacity onPress={() => setVisible(true)} accessibilityRole="button" accessibilityLabel="Change picture" style={styles.buttonCamera}>
         <Ionicons 
           name='camera-outline' 
           color={'white'}
@@ -268,7 +195,7 @@ const UpdateProfile = ({ navigation }) => {
     <Text
         numberOfLines={1}
         style={[styles.titleName,
-        { color: theme == 'dark' ? colors.WHITE : colors.BG }]}
+        { color: theme === 'dark' ? colors.WHITE : colors.BG }]}
       >{inputs.name}</Text>
     <View style = {styles.containerInput}>
       <Input
@@ -279,7 +206,7 @@ const UpdateProfile = ({ navigation }) => {
         onChangeText={(text) => handleOnchange(text, 'name')}
         error={errors.name}
         stylesContainer={{ alignSelf: 'center'}}
-        stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+        stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
         editable={edit}
         stylesErrorPointer={{marginTop:-5}}
         stylesErrorContainer={{marginTop:-5}}
@@ -292,25 +219,25 @@ const UpdateProfile = ({ navigation }) => {
         onChangeText={(text) => handleOnchange(text, 'email')}
         error={errors.email}
         stylesContainer={{marginVertical: heightScreen * 0.02 ,alignSelf: 'center'}}
-        stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG }}
+        stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG }}
         editable={false}
         />
         <Text style={styles.titleGender}>Gender</Text>
         <DropDownPicker
           open={open}
           value={value}
-          items={gender}
+          items={GENDERS}
           setOpen={setOpen}
           setValue={setValue}
           enableOnAndroid={true}
-          style={[styles.dropdown, {backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE}]}
+          style={[styles.dropdown, {backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE}]}
           containerStyle={{
             width: widthScreen * 0.85,
             alignSelf: 'center',
             height: heightScreen * 0.05,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
           }}
-          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme == 'dark' ? colors.WHITE : colors.BG}}
+          textStyle={{marginLeft:2,fontSize: 17, fontWeight:'bold' , color: theme === 'dark' ? colors.WHITE : colors.BG}}
           listItemContainerStyle={{
             borderRadius: 20,
             borderBottomWidth: 1,
@@ -318,17 +245,17 @@ const UpdateProfile = ({ navigation }) => {
             width: widthScreen * 0.85,
           }}
           arrowIconStyle={{
-            tintColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            tintColor: theme === 'dark' ? colors.WHITE : colors.BG,
           }}
           dropDownContainerStyle={{
             marginTop: heightScreen * 0.002,
-            backgroundColor: theme == 'dark' ? colors.BG : colors.WHITE,
-            borderColor: theme == 'dark' ? colors.WHITE : colors.BG,
+            backgroundColor: theme === 'dark' ? colors.BG : colors.WHITE,
+            borderColor: theme === 'dark' ? colors.WHITE : colors.BG,
             borderWidth: 0.5,
           }}
           disabled={!edit}
           listMode = "SCROLLVIEW"
-          theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+          theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
         />
         <Input
           title={'Description'}
@@ -338,13 +265,14 @@ const UpdateProfile = ({ navigation }) => {
           onChangeText={(text) => handleOnchange(text, 'description')}
           error={errors.description}
           stylesContainer={{marginVertical: heightScreen * 0.025 ,alignSelf: 'center'}}
-          stylesInput={{ color: theme == 'dark' ? colors.WHITE : colors.BG, }}
+          stylesInput={{ color: theme === 'dark' ? colors.WHITE : colors.BG, }}
           editable={edit}
           stylesErrorPointer={{marginTop:-5}}
           stylesErrorContainer={{marginTop:-5}}
         />
         {edit?<Button
           title={'Update'}
+          loading={loading}
           buttonStyle={{
             backgroundColor: colors.MAIN,
             height: heightScreen * 0.055,
@@ -367,9 +295,9 @@ const UpdateProfile = ({ navigation }) => {
       backdropStyle={{ backgroundColor: 'rgba(0.5, 0.25, 0, 0.2)' }}
       modalProps={{ animationType: 'fade' }}
       onBackdropPress={() => setVisible(false)}
-      theme={theme == 'dark' ? 'DARK' : 'LIGHT'}
+      theme={theme === 'dark' ? 'DARK' : 'LIGHT'}
     >
-      <View style={[styles.bottomSheet]}>
+      <View style={styles.bottomSheet}>
         <TouchableOpacity 
         onPress={()=>{
           setVisible(false);
@@ -399,7 +327,7 @@ const UpdateProfile = ({ navigation }) => {
       </View>
     </BottomSheet>
     <ReactNativeModal
-      isVisible = {isVisibleModal}
+      isVisible = {loading && image !== null}
     >
       <View style = {styles.modalSuccess}>
       <AnimatedCircularProgress
@@ -409,16 +337,14 @@ const UpdateProfile = ({ navigation }) => {
         lineCap="round"
         fill={transferred}
         tintColor="#1CD760"
-        children={() => {
-          return (
-            <View style = {styles.containerLoading}>
+        backgroundColor={colors.BACK}>
+        {() => (
+          <View style = {styles.containerLoading}>
             <Text style={styles.textLoading}>{transferred}%</Text>
             <Text style = {styles.textLoad}>Loading</Text>
-            </View>
-          )
-        }}
-        onAnimationComplete={() => console.log('onAnimationComplete')}
-        backgroundColor={colors.BACK} />
+          </View>
+        )}
+      </AnimatedCircularProgress>
       </View>
     </ReactNativeModal>
     <ReactNativeModal
@@ -426,7 +352,9 @@ const UpdateProfile = ({ navigation }) => {
     >
       <View style = {styles.containerModalImage}>
         <TouchableOpacity
-          onPress={() => setIsVisibleImage(!isVisibleImage)}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={() => setIsVisibleImage(false)}
         >
         <Ionicons
           name={'ios-close-circle'}
@@ -436,7 +364,7 @@ const UpdateProfile = ({ navigation }) => {
         />
         </TouchableOpacity> 
         <FastImage
-          source={{uri: inputs?.image}}
+          source={{uri: picture}}
           style={{flex: 1, marginBottom:heightScreen * 0.07}}
           resizeMode={FastImage.resizeMode.contain}
         />

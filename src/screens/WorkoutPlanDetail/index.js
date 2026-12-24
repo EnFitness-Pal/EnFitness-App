@@ -1,5 +1,5 @@
 import { FlatList, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { colors, heightScreen, widthScreen } from '../../utility'
 import ButtonBack from '../../components/ButtonBack'
 import CardDays from '../../components/CardDays'
@@ -7,124 +7,41 @@ import Accordion from 'react-native-collapsible/Accordion';
 import WorkoutPlanCard from '../../components/WorkoutPlanCard'
 import FastImage from 'react-native-fast-image'
 import Button from '../../components/Button'
-import { AxiosContext } from '../../context/AxiosContext'
-import { AuthContext } from '../../context/AuthContext'
-import ModalGlobal from '../../components/ModalGlobal'
+import { checkPlan, createPlan, deletePlan } from '../../api/Plan'
+import useJoinPlan from '../../hooks/useJoinPlan'
 
 const WorkoutPlanDetail = ({ route, navigation }) => {
-    const axiosContext = useContext(AxiosContext)
-    const authContext = useContext(AuthContext)
+    const { item } = route.params;
     const [activeSections, setActiveSections] = useState([]);
-    const [isVisible, setIsVisible] = useState(false);
-    const [type, setType] = useState('');
-    const [check, setCheck] = useState(false);
-    const item = route.params.item
-    const [loading, setLoading] = useState(false);
-    const handleCheck = async () => {
-        await axiosContext.checkPlan(authContext.userID)
-        .then((response) =>{
-            if (response.data) {
-                setCheck(true)
-            } else {
-                setCheck(false)
-            }
-        })
-        .catch((error) => {
-            console.log(error);
-            setCheck(false);
-        });
-    }
+    const { join, joinModal } = useJoinPlan({
+        checkPlan,
+        deletePlan,
+        createPlan: (id) => createPlan(id, item),
+    });
 
-    const handleJoinPlanCurrent = async () => {
-        setLoading(true);
-        setType('loading');
-        await axiosContext.deletePlan(authContext.userID)
-        .then(async (response)=>{
-            if (response.data) {
-                await axiosContext.createPlan(authContext.userID, item)
-                    .then((respone) => {
-                        setLoading(false);
-                        setType('success')
-                    })
-                    .catch((err) => {
-                        console.log(err);
-                        setLoading(false);
-                    });     
-            }
-        })
-        .catch((error) => {
-            console.log(error);
-        });
-    }
+    const dayKeys = Object.keys(item).filter((key) => key.startsWith('Day') && Array.isArray(item[key]));
+    const total = dayKeys.reduce((sum, key) => sum + item[key].length, 0);
 
-    const handleJoinPlan = async () => {
-        setLoading(true);
-        setType('loading')
-        setIsVisible(true)
-        if (check) {
-            setType('hasPlan');
-            setLoading(false);
-        }
-        else {
-            await axiosContext.createPlan(authContext.userID, item)
-            .then((respone) => {
-                setLoading(false);
-                setType('success')
-            })
-            .catch((err) => {
-                console.log(err);
-                setLoading(false);
-            });            
-        }
-
-    }
-    useEffect(() => {
-        handleCheck();
-    },[])
-
-    let total = 0;
-    const dayKeys = Object.keys(item).filter(key => key.startsWith('Day'));
-    for (const key in item) {
-    if (key.startsWith('Day')) {
-      const dayObjects = item[key];
-      total += item[key].length;
-    }
-    }
-
-    _renderHeader = (section) => {
-    const index = dayKeys.findIndex(
-
-        (item) =>
-            item=== section
-        );
-        let totalMinutes = 0;
-        for (let i = 0; i < item[section].length; i++) {
-            totalMinutes += Number(item[section][i].Minutes);
-        }
-    return (
+    const renderHeader = (section, index, isActive) => (
         <CardDays 
-            day={section.slice(3, 4)}
+            day={section.slice(3)}
             numworkout={item[section].length}
-            minutes={totalMinutes}
-            onActive={activeSections[0] === index ? true : false}
+            minutes={item[section].reduce((sum, { Minutes }) => sum + (Number(Minutes) || 0), 0)}
+            onActive={isActive}
         />
     );
-    };
-    _renderContent = (section) => {
-    return (
-        <FlatList
-        data={item[section]}
-        renderItem={({ item }) => <WorkoutPlanCard 
-        isVisibleButton
-        item={item} />}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{marginLeft:widthScreen * 0.05}}
-        />
-    );
-  };
 
-    
+    const renderContent = (section) => (
+        <FlatList
+            data={item[section]}
+            keyExtractor={(exercise, index) => String(index)}
+            renderItem={({ item: exercise }) => <WorkoutPlanCard isVisibleButton item={exercise} />}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{marginLeft:widthScreen * 0.05}}
+        />
+    );
+
   return (
     <SafeAreaView style = {styles.container}>
         <ScrollView style = {{paddingBottom: 10}}>
@@ -155,7 +72,7 @@ const WorkoutPlanDetail = ({ route, navigation }) => {
             title = {"Join a workout plan"}
             stylesContainer = {styles.button}
             stylesTitle={styles.titleButton}
-            onPress = {handleJoinPlan}
+            onPress = {join}
             />
         <View style = {styles.containerBody}>
           <Text style = {{
@@ -169,9 +86,9 @@ const WorkoutPlanDetail = ({ route, navigation }) => {
         <Accordion
             sections={dayKeys}
             activeSections={activeSections}
-            renderHeader={_renderHeader}
-            renderContent={_renderContent}
-            onChange={(sections) => {setActiveSections(sections)}}
+            renderHeader={renderHeader}
+            renderContent={renderContent}
+            onChange={setActiveSections}
             containerStyle={{ marginTop:heightScreen * 0.01 }}
             underlayColor='transparent'
             touchableComponent={TouchableOpacity}
@@ -179,20 +96,7 @@ const WorkoutPlanDetail = ({ route, navigation }) => {
         />
         </View>
         </View>
-        <ModalGlobal
-            isVisible = {isVisible}
-            type = {type}
-            onPress={() => {
-                setIsVisible(false);
-                navigation.goBack();
-            }}
-            onPressOK={handleJoinPlanCurrent}
-            lottie={type == 'loading'? require('../../assets/lottie/97930-loading.json'): type == 'success'? require('../../assets/lottie/successplan.json'):require('../../assets/lottie/sure-person.json')}
-            onPressCancel={()=> setIsVisible(false)}
-            loop={loading}
-            stylesIcon={type == 'loading'? styles.loading : type == 'success'? null: styles.hasPlan}
-            text={type == 'loading'? null: type == 'success'? "Amazing! You've joined this plan. Just do it!!!": "Do you want to leave your current plan?"}
-        />
+        {joinModal}
     </ScrollView>
     </SafeAreaView>
   )
@@ -234,15 +138,4 @@ const styles = StyleSheet.create({
         fontSize: 20,
         fontWeight:'700'
     },
-    hasPlan: {
-        width: widthScreen * 0.5,
-        height: heightScreen * 0.22,
-        marginTop: heightScreen * 0.017
-    },
-    loading: {
-        width: widthScreen * 0.22,
-        height: heightScreen * 0.1,
-        alignSelf: 'center',
-        marginTop:heightScreen * 0.07
-    }
 })
