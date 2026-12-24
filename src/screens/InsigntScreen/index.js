@@ -17,6 +17,7 @@ import { FlatList } from 'react-native';
 import CardEx from '../../components/CardEx';
 import Circular from '../../components/Circular';
 import { useFocusEffect } from '@react-navigation/native';
+import { toDay } from '../../utility/dates';
 import ModalGlobal from '../../components/ModalGlobal';
 
 
@@ -38,7 +39,7 @@ const InsigntScreen = () => {
 
   const getDataStatisticCalories = async () => {
     setLoading(true);
-    await getStatisticCalories(authContext?.userID, new Date(date)?.toISOString().split("T").shift())
+    await getStatisticCalories(authContext?.userID, toDay(date))
       .then(res => {
         const dataTranform = Object.entries(res?.data.CaloriesByDay).map(([date, calories]) => ({ date, calories }));
         setChartDataProcess(dataTranform);
@@ -59,7 +60,7 @@ const InsigntScreen = () => {
   };
   const getTotalTrackingStack = async () => { 
     setLoading(true)
-    await getTotalTracking(authContext.userID, new Date(date)?.toISOString().split("T").shift())
+    await getTotalTracking(authContext.userID, toDay(date))
       .then(res => {
         setData(res.data);
         setLoading(false)
@@ -71,7 +72,7 @@ const InsigntScreen = () => {
   }
   const getTrackingFood = async () => { 
     setLoading(true)
-    await getDailyTrackingFood(authContext.userID, new Date(date)?.toISOString().split("T").shift())
+    await getDailyTrackingFood(authContext.userID, toDay(date))
       .then(res => { 
         setTrackingFood(res.data);
         setLoading(false);
@@ -84,7 +85,7 @@ const InsigntScreen = () => {
 
     const getTrackingEx = async () => { 
     setLoading(true)
-    await getDailyTrackingExercise(authContext.userID, new Date(date)?.toISOString().split("T").shift())
+    await getDailyTrackingExercise(authContext.userID, toDay(date))
       .then(res => { 
         setTrackingEx(res.data);
         setLoading(false);

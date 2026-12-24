@@ -15,7 +15,7 @@ const CardFood = ({
     onPressDel
 }) => {
 const dateTimeString = item?.TrackingDate;
-const dateTime = moment.utc(dateTimeString).tz('Asia/Ho_Chi_Minh');
+const dateTime = moment(dateTimeString);
 const convertedDateTimeString = dateTime.format('h:mm A D MMM');
 
 

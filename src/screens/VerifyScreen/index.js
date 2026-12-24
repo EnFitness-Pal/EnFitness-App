@@ -6,27 +6,32 @@ import ButtonBack from '../../components/ButtonBack'
 import HeaderGetting from '../../components/HeaderGetting'
 import Button from '../../components/Button'
 import { forgot, verify } from '../../api/Auth/Forgot'
+import { apiErrorMessage } from '../../api/errors'
 import Loading from '../../components/Loading'
+
+// The server ignores requests for another code within two minutes.
+const RESEND_SECONDS = 120;
 
 const VerifyScreen = ({ navigation, route }) => {
     const [code, setCode] = useState();
-    const [timer, setTimer] = useState(60);
+    const [timer, setTimer] = useState(RESEND_SECONDS);
     const [tryAgain, setTryAgain] = useState(false);
     const [loading, setLoading] = useState(false);
     const regex = /^\d{6}$/;
   const handleCode = async () => {
-    if (!regex.test(code.toString()) || code === null) {
+    if (!regex.test(code ?? '')) {
       Alert.alert('Error', 'Please fill all your code')
       return
     }
     setTryAgain(false);
     setLoading(true);
-    await verify(code)
+    await verify(route.params.email, code)
       .then(res => {
         if (res.data === true) {
           Alert.alert('Success', 'Please confirm new password.');
           setLoading(false);
           navigation.push('ConfirmPass', {
+            email: route.params.email,
             code: code
           })
         }
@@ -36,7 +41,7 @@ const VerifyScreen = ({ navigation, route }) => {
         }
       }).catch(err => {
         console.log('err:', err);
-        Alert.alert('Error', 'Please check your code again.');
+        Alert.alert('Error', apiErrorMessage(err, 'Please check your code again.'));
         setLoading(false);
                 
       })
@@ -90,9 +95,11 @@ const VerifyScreen = ({ navigation, route }) => {
           <View style = {styles.containerVerify}>
               <Text style={styles.texttime}>You don't have a code, </Text>
             <Text onPress={() => {
-              forgot(route.params.email);
+              forgot(route.params.email).catch(err => {
+                Alert.alert('Error', apiErrorMessage(err, 'Could not send a new code.'));
+              });
               setTryAgain(false);
-              setTimer(60);
+              setTimer(RESEND_SECONDS);
             }
             } style={styles.textsend}>Send</Text>
           </View>

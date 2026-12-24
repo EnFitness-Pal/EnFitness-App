@@ -1,17 +1,27 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useEffect, useState } from 'react'
 import { Alert } from 'react-native';
 import { forgot, verify } from '../api/Auth/Forgot';
 import { TriggerCount, signIn } from '../api/Auth/SignIn';
+import { signOut } from '../api/client';
+import { apiErrorMessage } from '../api/errors';
+import { endSession, getPersonId, onSessionChange, restoreSession, startSession } from '../services/session';
+import { store } from '../redux/store';
+import { signedOut } from '../redux/actions';
 export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(false);
-    const [userID, setUserID] = useState();
-    const [token, setToken] = useState({
-        AccessToken: '',
-        RefreshToken: '',
-    });
-    const [TokenExpired, setTokenExpired] = useState();
+    const [session, setSession] = useState(null);
+    const token = {
+        AccessToken: session?.accessToken,
+        RefreshToken: session?.refreshToken,
+    };
+    const userID = getPersonId(session?.accessToken) ?? undefined;
 
+    useEffect(() => onSessionChange((next) => {
+        setSession(next);
+        if (!next) {
+            store.dispatch(signedOut());
+        }
+    }), []);
 
     const forgotpassword = (email) => { 
         setLoading(true);
@@ -28,78 +38,52 @@ export const AuthProvider = ({ children }) => {
             })
     }
 
-    const login = (email,password) => {
+    const login = async (email, password) => {
         setLoading(true);
-        signIn(email, password)
-            .then(res => {
-                setToken({
-                    AccessToken: res.data?.Token,
-                    RefreshToken: res.data?.RefreshToken
-                });
-                setTokenExpired(res.data?.TokenExpired);
-                setUserID(res.data?.UserId);
-                AsyncStorage.setItem('AccessToken', res.data?.Token);
-                AsyncStorage.setItem('RefreshToken', res.data?.RefreshToken);
-                AsyncStorage.setItem('TokenExpired', res.data?.TokenExpired);
-                AsyncStorage.setItem('UserID', String(res.data?.UserId));
-                setLoading(false);  
-            })
-            .catch(err => {
-                console.log('err:', err.response?.data);
-                setLoading(false);
-                if (err.response.data?.status === 500) {
-                    Alert.alert("Login Again", err.response.data?.detail);
-                } else { 
-                    Alert.alert("Login Error", "Email or password is incorrect");
-                }
-            })
-
-    }
-    const logout = () => { 
-        setLoading(true);
-        setTimeout(() => { 
-        setToken({
-            AccessToken: null,
-            RefreshToken: null
-        });
-        setTokenExpired(null);
-            AsyncStorage.removeItem('AccessToken');
-            AsyncStorage.removeItem('RefreshToken');
-            AsyncStorage.removeItem('TokenExpired');
-            setLoading(false); 
-        },1000)
-    }
-    const getAccessToken = () => {
-        return token.AccessToken;
-    };
-    const isLoggedIn = async () => { 
         try {
-            setLoading(true);
-            let date = new Date();
-            const refreshToken = await AsyncStorage.getItem('RefreshToken');
-            const accessToken = await AsyncStorage.getItem('AccessToken');
-            let userID = await AsyncStorage.getItem('UserID');
-            setToken({
-                AccessToken: accessToken,
-                RefreshToken: refreshToken,
-            });
-            setUserID(Number(userID));
-            const tokenExpired = await AsyncStorage.getItem('TokenExpired');
-            if (tokenExpired < new Date().toISOString()) {
-                console.log('Token Expired');
-                Alert.alert('Too Long!', 'Please login again.', [
-                    { text: 'OK', onPress: logout }
-                ])
+            const { data } = await signIn(email, password);
+            if (!getPersonId(data?.Token)) {
+                Alert.alert('Login Error', 'Could not sign in. Please try again.');
+                return;
             }
-            await TriggerCount(userID || null)
-            .then((res) => {
-            })
-            .catch((err) => {
-                console.log('errortrigger', err);
+            await startSession({
+                accessToken: data.Token,
+                refreshToken: data.RefreshToken,
+                tokenExpired: data.TokenExpired,
             });
-            setLoading(false);
         } catch (err) {
-            console.log(err);
+            Alert.alert('Login Error', apiErrorMessage(err, 'Email or password is incorrect'));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    const logout = async () => {
+        setLoading(true);
+        await signOut();
+        setLoading(false);
+    }
+
+    // Restores the stored session and resolves to the person id, if signed in.
+    const isLoggedIn = async () => {
+        setLoading(true);
+        try {
+            const restored = await restoreSession();
+            const personId = getPersonId(restored?.accessToken);
+            if (!personId) {
+                return null;
+            }
+            if (restored.tokenExpired && new Date(restored.tokenExpired) < new Date()) {
+                await endSession();
+                Alert.alert('Too Long!', 'Please login again.');
+                return null;
+            }
+            await TriggerCount(personId).catch(() => {});
+            return personId;
+        } catch (err) {
+            console.warn('Could not restore the session');
+            return null;
+        } finally {
             setLoading(false);
         }
     }
@@ -111,8 +95,6 @@ export const AuthProvider = ({ children }) => {
                 logout,
                 loading,
                 token,
-                getAccessToken,
-                setToken,
                 setLoading,
                 forgotpassword,
                 userID,

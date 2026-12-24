@@ -34,6 +34,11 @@ EnFitness Pal will provide users with a mobile application that helps them exerc
    **Make sure you are able to launch an Hello World `react-native` application before continuing!**
 2. `git clone https://github.com/EnFitness-Pal/EnFitness-App` (or download the project archive).
 3. `yarn` (never tested with `npm`)
+4. Add your [Spoonacular](https://spoonacular.com/food-api) key to `src/config/secrets.js` (created by `yarn`, never committed).
+
+### Android release signing
+
+Create `android/keystore.properties` (never committed) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword` of your release keystore. Without it, release builds are unsigned.
 
 ### iOS
 

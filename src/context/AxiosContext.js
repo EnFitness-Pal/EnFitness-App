@@ -1,9 +1,6 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
-import axios from 'axios';
 import {AuthContext} from './AuthContext';
-import { baseURL } from '../utility';
-import jwt_decode from "jwt-decode";
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api as axiosInstance } from '../api/client';
 
 export const AxiosContext = createContext();
 const { Provider } = AxiosContext;
@@ -12,72 +9,14 @@ export const AxiosProvider = ({ children }) => {
     const [person, setPerson] = useState([]);
     const [loading, setLoading] = useState(false);
     const authContext = useContext(AuthContext);
-    const authAxios = axios.create({
-        baseURL: baseURL,
-    });
 
-    const publicAxios = axios.create({
-        baseURL: baseURL,
-    });
-
-    const axiosInstance = axios.create({
-        baseURL,
-        headers: {Authorization: `Bearer ${authContext.getAccessToken()}`},
-    });
-
-    axiosInstance.interceptors.request.use(async (request) => {
-        if (!authContext.getAccessToken()) {
-            const authToken = await AsyncStorage.getItem('AccessToken');
-            request.headers.Authorization = `Bearer ${authToken}`;
+    // Drop the profile on sign-out so the next user never sees it.
+    useEffect(() => {
+        if (!authContext.userID) {
+            setPerson([]);
         }
-        const authToken1 = await AsyncStorage.getItem('AccessToken');
-        const refreshToken1 = await AsyncStorage.getItem('RefreshToken');
-        let date = new Date();
-        const decodedAccessToken = jwt_decode(authToken1);
-        const expireInToken = decodedAccessToken.exp;
-        if (expireInToken > date.getTime() / 1000) {
-            return request;
-        }
-        else {
-            const data = {
-                "AccessToken": authToken1,
-                "RefreshToken": refreshToken1
-            };
+    }, [authContext.userID]);
 
-            let config = {
-                method: 'post',
-                maxBodyLength: Infinity,
-                url: `${baseURL}/api/token/refresh`,
-                headers: {
-                Authorization: `Bearer ${authToken1}`,
-                },
-                data
-            };
-            await axios
-                .request(config)
-                .then(response => {
-                AsyncStorage.setItem('AccessToken', response?.data?.Value?.Token);
-                AsyncStorage.setItem(
-                    'RefreshToken',
-                    response?.data?.Value?.RefreshToken,
-                );
-                authContext.setToken({
-                        AccessToken: response?.data?.Value?.Token,
-                        RefreshToken: response?.data?.Value?.RefreshToken,
-                })
-                request.headers.Authorization = `Bearer ${response?.data?.Value?.Token}`;
-                return request;
-                })
-                .catch(error => {
-                return request;
-                });
-            return request;            
-        }
-
-    });
-
-    
-    
     const getPersonStack = async (id) => {
         setLoading(true);
         await axiosInstance.get(`/api/account/${id}`)
@@ -118,7 +57,7 @@ export const AxiosProvider = ({ children }) => {
     }
     
     function getAllExercise(text) {
-        return axiosInstance.get(`/api/exercise-admin?PageNumber=1&PageSize=20&exerciseName=${text}`);
+        return axiosInstance.get(`/api/exercise-admin?PageNumber=1&PageSize=20&exerciseName=${encodeURIComponent(text)}`);
     }
 
     function getExerciseAdmin() {
@@ -169,15 +108,16 @@ export const AxiosProvider = ({ children }) => {
 
 
     useEffect(() => { 
-        authContext.isLoggedIn();
-        getPersonStack(authContext.userID);
+        authContext.isLoggedIn().then((personId) => {
+            if (personId) {
+                getPersonStack(personId);
+            }
+        });
     },[])
 
     return (
         <Provider
             value={{
-                authAxios,
-                publicAxios,
                 axiosInstance,
                 person,
                 getPersonStack,

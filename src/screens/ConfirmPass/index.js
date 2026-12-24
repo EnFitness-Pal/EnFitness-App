@@ -6,6 +6,7 @@ import ButtonBack from '../../components/ButtonBack';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import Loading from '../../components/Loading';
+import { apiErrorMessage } from '../../api/errors'
 import { confirm } from '../../api/Auth/Forgot';
 
 const ConfirmPass = ({ route, navigation }) => {
@@ -35,7 +36,7 @@ const ConfirmPass = ({ route, navigation }) => {
       return;
     }
     setLoading(true);
-    confirm(route.params.code, inputs.password, inputs.rePassword)
+    confirm(route.params.email, route.params.code, inputs.password, inputs.rePassword)
         .then(res => {
           Alert.alert('Success', 'Please login with your new password.');
           navigation.push('Login');
@@ -43,7 +44,7 @@ const ConfirmPass = ({ route, navigation }) => {
         }
     ).catch(err => { 
             console.log('err:', err);
-            Alert.alert('Error', 'Please check your password again.');
+            Alert.alert('Error', apiErrorMessage(err, 'Please check your password again.'));
             setLoading(false);
         })
   }

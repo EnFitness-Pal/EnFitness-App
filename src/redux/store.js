@@ -3,6 +3,7 @@ import stateReducer from './features/state/stateSlice'
 import favReducer from './features/favorites/favSlice'
 import foodReducer from './features/favorites/foodSlice'
 import premiumReducer from './features/premium/premiumSlice'
+import { signedOut } from './actions'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
@@ -20,14 +21,20 @@ const persistConfig = {
   key: 'root',
   version: 1,
   storage:AsyncStorage,
+  // Only UI preferences go to disk: the rest is personal data (favorites,
+  // PayPal reference) and is loaded again from the API.
+  whitelist: ['state'],
 }
 
-const rootReducer = combineReducers({
+const appReducer = combineReducers({
   state: stateReducer,
   favorite: favReducer,
   food: foodReducer,
   premium: premiumReducer,
 })
+
+const rootReducer = (state, action) =>
+  appReducer(signedOut.match(action) ? { state: state?.state } : state, action)
 
 const persistedReducer = persistReducer(persistConfig, rootReducer)
 

@@ -1,29 +1,29 @@
-import axios from "axios";
-import { baseURL } from "../../utility";
-import moment from "moment-timezone";
+import { api } from "../client";
+import { toLocalDateTime } from "../../utility/dates";
+
 export function getDailyTrackingFood(id, date) {
-    return axios.get(`${baseURL}/api/tracking-calories?personId=${id}&trackingDate=${date}`);
+    return api.get(`/api/tracking-calories?personId=${id}&trackingDate=${date}`);
 }
 
 export function getDailyTrackingExercise(id, date) { 
-    return axios.get(`${baseURL}/api/tracking-exercise?personId=${id}&trackingDate=${date}`);
+    return api.get(`/api/tracking-exercise?personId=${id}&trackingDate=${date}`);
 }
 
 export function trackingExercise(personId, name, calo, min) {
-    return axios.post(`${baseURL}/api/tracking-exercise/${personId}`, {
+    return api.post(`/api/tracking-exercise/${personId}`, {
         "ExerciseName": name,
         "Calories": calo,
         "Minutes": min,
-        "TrackingDate": moment().tz('Asia/Ho_Chi_Minh').toISOString()
+        "TrackingDate": toLocalDateTime(new Date())
     });
 }
 
 export function getExerciseAdmin() {
-    return axios.get(`${baseURL}/api/exercise-admin?PageNumber=1&PageSize=5`);
+    return api.get(`/api/exercise-admin?PageNumber=1&PageSize=5`);
 }
 
 export function getMets(ExerciseName,minutes,ActivityLevel,Height, Weight,BodyFat, Age, Gender) {
-    return axios.post(`${baseURL}/api/gpt/generate-mets`, {
+    return api.post(`/api/gpt/generate-mets`, {
         "ExerciseName": ExerciseName,
         "minutes": minutes,
         "ActivityLevel": ActivityLevel,
@@ -36,12 +36,12 @@ export function getMets(ExerciseName,minutes,ActivityLevel,Height, Weight,BodyFa
 }
 
 export function TriggerTrackingPoint(id, status){
-    return axios.post(`${baseURL}/api/tracking-points/${id}&${status}`)
+    return api.post(`/api/tracking-points/${id}&${status}`)
 }
 
 export function deleteTrackingFood(id){
-    return axios.delete(`${baseURL}/api/tracking-calories/${id}`)
+    return api.delete(`/api/tracking-calories/${id}`)
 }
 export function deleteTrackingEx(id){
-    return axios.delete(`${baseURL}/api/tracking-exercise/${id}`)
+    return api.delete(`/api/tracking-exercise/${id}`)
 }

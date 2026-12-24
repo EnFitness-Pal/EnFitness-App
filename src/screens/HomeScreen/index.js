@@ -24,7 +24,6 @@ import { TriggerTrackingPoint, getExerciseAdmin, trackingExercise } from '../../
 import { useDispatch, useSelector } from 'react-redux';
 import { AxiosContext } from '../../context/AxiosContext';
 import ModalPre from '../../components/Modal';
-import { getPremium, restorePremium, restoreTest } from '../../redux/action/premium/preRequests';
 import { getAllFav } from '../../redux/action/favorites/favRequests';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ModalRanking from '../../components/ModalRanking';
@@ -202,13 +201,13 @@ const HomeScreen = () => {
                   }
                 })
                 .catch ((err)=>{
-                  console.log(err.respone.data)
+                  console.log(err.response?.data)
                 });
                 setOnSuccess(true);
                 setLoadingModal(false);
             }).catch((error) => { 
                 console.log(error);
-                console.log(error.response.data);
+                console.log(error.response?.data);
                 setLoadingModal(false);
             });
     }

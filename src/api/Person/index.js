@@ -1,12 +1,11 @@
-import axios from "axios";
-import { baseURL } from "../../utility";
+import { api } from "../client";
 
 export function getPerson(id) { 
-    return axios.get(`${baseURL}/api/account/${id}`);
+    return api.get(`/api/account/${id}`);
 }
 
 export function updatePerson(id, FullName, Avatar, Age, Sex, Description, Height, Weight, BodyFat, ActivityLevel, WeightGoal, MacroNutrients) { 
-    return axios.put(`${baseURL}/api/account/information/${id}`,
+    return api.put(`/api/account/information/${id}`,
     {
         "FullName": FullName,
         "Avatar": Avatar,

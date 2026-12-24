@@ -1,5 +1,6 @@
-import { getPremiumAPI, restorePremiumAPI, updatePremiumAPI } from "../../../api/Premium";
-import { getPremiumFailure, getPremiumStart, getPremiumSuccess, restorePremiumFailure, restorePremiumStart, restorePremiumSuccess, updatePremiumFailure, updatePremiumStart, updatePremiumSuccess } from "../../features/premium/premiumSlice";
+import { getPremiumAPI } from "../../../api/Premium";
+import { claimPendingPayments } from "../../../services/payments";
+import { getPremiumFailure, getPremiumStart, getPremiumSuccess, updatePremiumSuccess } from "../../features/premium/premiumSlice";
 
 
 export const getPremium = async (dispatch, id) => { 
@@ -13,30 +14,11 @@ export const getPremium = async (dispatch, id) => {
         });
 }
 
-export const updatePremium = async (dispatch, id, PaypalToken, ExpirationDate, Money) => { 
-    dispatch(updatePremiumStart());
-    await updatePremiumAPI(id, PaypalToken, ExpirationDate, Money)
-        .then((res) => {
-            dispatch(updatePremiumSuccess(res.data));
-        })
-        .catch((err) => { 
-            console.log('err:', err.response)
-            dispatch(updatePremiumFailure());
-        });
-}
-
-export const restorePremium = async (dispatch, id) => { 
-    dispatch(restorePremiumStart());
-    await restorePremiumAPI(id)
-        .then((res) => {
-            dispatch(restorePremiumSuccess(res.data));
-        })
-        .catch((err) => { 
-            dispatch(restorePremiumFailure());
-            console.log('err:', err.response)
-        });
-}
-
-export const restoreTest = async (dispatch) => { 
-    dispatch(restorePremiumSuccess());
+// Activates every payment that PayPal took and the API has not confirmed yet.
+export const claimPremium = async (dispatch, id) => { 
+    const result = await claimPendingPayments(id);
+    if (result.premium) {
+        dispatch(updatePremiumSuccess(result.premium));
+    }
+    return result;
 }

@@ -129,7 +129,7 @@ const RecipeDetails = ({ route }) => {
           .then((respone)=>{
           })
           .catch((err)=>{
-            console.log(err.respone.data)
+            console.log(err.response?.data)
           })
       }
       await TriggerTrackingPoint(authContext.userID, "true")
@@ -145,12 +145,12 @@ const RecipeDetails = ({ route }) => {
         }
       })
       .catch ((err)=>{
-        console.log(err.respone.data)
+        console.log(err.response?.data)
       });
     })
       .catch((err) => { 
         setLoading(false);
-        console.log(err.response.data)
+        console.log(err.response?.data)
       })
 
   }

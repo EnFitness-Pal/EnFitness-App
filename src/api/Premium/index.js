@@ -1,21 +1,14 @@
-import axios from "axios";
-import { baseURL } from "../../utility";
+import { api } from "../client";
 
 export function getPremiumAPI(id) { 
-    return axios.get(`${baseURL}/api/transaction/${id}`);
+    return api.get(`/api/transaction/${id}`);
 }
 
 export function updatePremiumAPI(id, PaypalToken, ExpirationDate, Money) { 
-    return axios.put(`${baseURL}/api/transaction/${id}`,
+    return api.put(`/api/transaction/${id}`,
     {
         "PaypalToken": PaypalToken,
         "ExpirationDate": ExpirationDate,
         "Money": Money
     });
-}
-
-export function restorePremiumAPI(id) { 
-    return axios.put(`${baseURL}/api/transaction/reset-transaction/${id}`,{
-        "PaypalToken": null
-    })
 }

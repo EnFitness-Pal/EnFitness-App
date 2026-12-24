@@ -138,7 +138,7 @@ const PlanScreen = () => {
                         }
                       })
                       .catch ((err)=>{
-                        console.log(err.respone.data)
+                        console.log(err.response?.data)
                       });
                       setLoadingTracking(false);
                     })

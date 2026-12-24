@@ -73,7 +73,7 @@ const WorkoutDetail = ({ route, navigation }) => {
         setLoading(false)
       })
       .catch((err) => { 
-        console.log(err.response.data);
+        console.log(err.response?.data);
         setLoading(false)
       })
   }
@@ -86,7 +86,7 @@ const WorkoutDetail = ({ route, navigation }) => {
         setLoading(false)
       })
       .catch((err) => { 
-        console.log(err.response.data);
+        console.log(err.response?.data);
         setLoading(false);
       })
   }
@@ -136,7 +136,7 @@ const WorkoutDetail = ({ route, navigation }) => {
               setValue('normal')
             })
             .catch ((err)=>{
-              console.log(err.respone.data)
+              console.log(err.response?.data)
             });
             
             setOnSuccess(true);
@@ -144,7 +144,7 @@ const WorkoutDetail = ({ route, navigation }) => {
           })
           .catch((error) => {
             console.log(error);
-            console.log(error.response.data);
+            console.log(error.response?.data);
             setLoadingModal(false);
           })
         })

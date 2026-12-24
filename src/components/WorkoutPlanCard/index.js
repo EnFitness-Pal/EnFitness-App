@@ -85,7 +85,7 @@ const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
           setIsCounting(true);
         })
         .catch((err)=>{
-          console.log(err.respone.data)
+          console.log(err.response?.data)
         })
     };
 
@@ -94,7 +94,7 @@ const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
         .then((respone)=>{
         })
         .catch((err)=>{
-          console.log(err.respone.data)
+          console.log(err.response?.data)
         })
       }
 
@@ -107,7 +107,7 @@ const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
           setIsCounting(true);
         })
         .catch((err)=>{
-          console.log(err.respone.data)
+          console.log(err.response?.data)
         })
 
         setType('pause')
@@ -122,7 +122,7 @@ const WorkoutPlanCard = ({ item, index, submitCountdown, isVisibleButton}) => {
           setIsCounting(false)
         })
         .catch((err)=>{
-          console.log(err.respone.data)
+          console.log(err.response?.data)
         })
     };
     return (

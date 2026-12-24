@@ -1,10 +1,9 @@
-import axios from "axios";
-import { baseURL } from "../../utility";
+import { api } from "../client";
 
 export function getRankingPerson(id) {
-    return axios.get(`${baseURL}/api/ranking/detail-person/${id}`);
+    return api.get(`/api/ranking/detail-person/${id}`);
 }
 
 export function getAllRank(id){
-    return axios.get(`${baseURL}/api/ranking`)
+    return api.get(`/api/ranking`)
 }

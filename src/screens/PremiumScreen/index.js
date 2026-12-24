@@ -10,10 +10,21 @@ import Carousel from 'react-native-snap-carousel';
 import Modal from 'react-native-modal';
 import WebView from 'react-native-webview';
 import Feather from 'react-native-vector-icons/Feather'
-import { setPremium } from '../../redux/features/premium/premiumSlice'
 import { AxiosContext } from '../../context/AxiosContext'
 import { AuthContext } from '../../context/AuthContext'
-import { updatePremium } from '../../redux/action/premium/preRequests'
+import { claimPremium } from '../../redux/action/premium/preRequests'
+import { savePendingPayment } from '../../services/payments'
+// Only the payment page itself may report a payment, not a page it leads to.
+const isPaymentPage = (url) => /^https:\/\/payment-6e70b\.web\.app(\/|$)/.test(url ?? '');
+
+const PLAN_MONTHS = { 1: 3, 2: 6, 3: 12 };
+const expirationFor = (planId) => {
+    const now = new Date();
+    return PLAN_MONTHS[planId]
+        ? new Date(now.getFullYear(), now.getMonth() + PLAN_MONTHS[planId], now.getDate()).toISOString()
+        : new Date('9999-12-31').toISOString();
+};
+
 const PremiumScreen = ({navigation}) => {
     const theme = useSelector(state => state.state.theme);
     const axiosContext = useContext(AxiosContext);
@@ -68,32 +79,34 @@ const PremiumScreen = ({navigation}) => {
 
 
     async function onMessage(e) {
-        let data = e.nativeEvent.data;
+        if (!isPaymentPage(e.nativeEvent.url)) {
+            return;
+        }
+        let payment;
+        try {
+            payment = JSON.parse(e.nativeEvent.data);
+        } catch (err) {
+            return;
+        }
         setShowGateway(false);
-        let payment = JSON.parse(data);
-            if (payment.status === 'COMPLETED') {
-              navigation.goBack();
-              updatePremium(dispatch,
-                authContext?.userID,
-                payment?.id,
-                itemPre?.id === 1 ? new Date(new Date().getFullYear(), new Date().getMonth() + 3, new Date().getDate()).toISOString() :
-                itemPre?.id === 2 ? new Date(new Date().getFullYear(), new Date().getMonth() + 6, new Date().getDate()).toISOString() :
-                itemPre?.id === 3 ? new Date(new Date().getFullYear(), new Date().getMonth() + 12, new Date().getDate()).toISOString() :
-                new Date("9999-12-31").toISOString(),
-                itemPre?.price       
-              );
-              Alert.alert('Payment Successful', 'Your payment was successful. Thank you for your purchase!', [
-                {
-                  text: 'OK',
-                  onPress: () => axiosContext.getPersonStack(authContext?.userID),
-                }
-              ]);
-              
-            } else {
-              console.log("payment failed");
-              Alert.alert('Payment Failed', 'Your payment was unsuccessful. Please try again.');
-            }
-        
+        if (payment?.status !== 'COMPLETED' || !payment.id) {
+            Alert.alert('Payment Failed', 'Your payment was unsuccessful. Please try again.');
+            return;
+        }
+        const personId = authContext?.userID;
+        await savePendingPayment(personId, {
+            orderId: payment.id,
+            expirationDate: expirationFor(itemPre?.id),
+            money: itemPre?.price,
+        });
+        navigation.goBack();
+        const { pending } = await claimPremium(dispatch, personId);
+        if (pending.some(({ orderId }) => orderId === payment.id)) {
+            Alert.alert('Payment received', `Premium is not active yet. We will try again when you reopen the app, or you can tap "Restore payment" in your profile.\n\nPayPal order: ${payment.id}`);
+            return;
+        }
+        Alert.alert('Payment Successful', 'Your payment was successful. Thank you for your purchase!');
+        axiosContext.getPersonStack(personId);
     }    
 
   return (
@@ -183,6 +196,7 @@ const PremiumScreen = ({navigation}) => {
                 setProg(false);
               }}
               onMessage={onMessage}
+              originWhitelist={['https://*']}
             />
           </SafeAreaView>
         </Modal>

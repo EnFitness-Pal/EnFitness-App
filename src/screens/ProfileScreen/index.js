@@ -1,4 +1,4 @@
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import React, { useCallback, useContext, useEffect, useState } from 'react'
 import { AuthContext } from '../../context/AuthContext'
 import { AxiosContext } from '../../context/AxiosContext';
@@ -16,8 +16,9 @@ import CircularProgress from 'react-native-circular-progress-indicator';
 import { getTotalTracking } from '../../api/Calories';
 import AnimatedLottieView from 'lottie-react-native';
 import { getRankingPerson } from '../../api/Ranking';
-import ModalGlobal from '../../components/ModalGlobal';
-import { restorePremiumAPI } from '../../api/Premium';
+import { apiErrorMessage } from '../../api/errors';
+import { claimPremium } from '../../redux/action/premium/preRequests';
+import { toDay } from '../../utility/dates';
 
 
 
@@ -26,7 +27,7 @@ const ProfileScreen = ({route}) => {
   const [loading, setLoading] = useState(false);
   const getTotalTrackingStack = async () => { 
     setLoading(true)
-    await getTotalTracking(authContext.userID, new Date()?.toISOString().split("T").shift())
+    await getTotalTracking(authContext.userID, toDay(new Date()))
       .then(res => {
         setData(res.data);
         setLoading(false)
@@ -44,9 +45,6 @@ const ProfileScreen = ({route}) => {
   const axiosContext = useContext(AxiosContext);
   const [rank, setRank] = useState('')
   const [point, setPoint] = useState(0)
-  const [isVisible, setIsVisible] = useState(false);
-  const [loadingModal, setLoadingModal] = useState(false);
-  const [type, setType] = useState('hasPlan');
   const handleGetRank = async () =>{
     await getRankingPerson(authContext.userID)
     .then((response)=>{
@@ -58,21 +56,17 @@ const ProfileScreen = ({route}) => {
     })
   }
 
-  const handleRestorePayment = async () =>{
-      setLoadingModal(true);
-      setType('loading');
-      await restorePremiumAPI(authContext.userID)
-      .then((response) =>{
-        setLoadingModal(false);
-        setType('success')
-      })
-      .catch((error) =>{
-        console.log(error);
-        setLoadingModal(false);
-        setType('hasPlan');
-        setIsVisible(false);
-        Alert.alert('Error','Something went wrong!')
-    })
+  const handleRestorePayment = async () => {
+    const { premium, pending, error } = await claimPremium(dispatch, authContext.userID);
+    if (premium) {
+      Alert.alert('Success', "You've restored your payment!");
+    } else if (pending.length > 0) {
+      const orders = pending.map(({ orderId }) => orderId).join(', ');
+      Alert.alert('Error', `${apiErrorMessage(error, 'Your payment could not be confirmed yet.')}\n\nPayPal order: ${orders}`);
+    } else {
+      Alert.alert('Restore payment', axiosContext.person?.IsPremium ? 'Your premium is already active.' : "You don't have a payment to restore.");
+    }
+    axiosContext.getPersonStack(authContext.userID);
   }
 
   const toggleSwitch = () => {
@@ -196,7 +190,7 @@ const ProfileScreen = ({route}) => {
           />
         </View>
       </View>
-      <Text onPress={()=>setIsVisible(true)} style={styles.textRestore}>Restore payment</Text>
+      <Text onPress={handleRestorePayment} style={styles.textRestore}>Restore payment</Text>
       <Button
         title='Logout'
         type='solid'
@@ -211,34 +205,6 @@ const ProfileScreen = ({route}) => {
         titleStyle={{ fontSize: 15, fontWeight: 'bold' }}
         onPress={() => authContext.logout()}
       />
-    {axiosContext.person.IsPremium?<ModalGlobal
-            isVisible = {isVisible}
-            type = {type}
-            onPress={() => {
-                setIsVisible(false);
-                axiosContext.getPersonStack(authContext?.userID)
-            }}
-            onPressOK={handleRestorePayment}
-            lottie={type == 'loading'? require('../../assets/lottie/97930-loading.json'): type == 'success'? require('../../assets/lottie/successplan.json'):require('../../assets/lottie/sure-person.json')}
-            onPressCancel={()=> setIsVisible(false)}
-            loop={loadingModal}
-            stylesIcon={type == 'loading'? styles.loading : type == 'success'? null: styles.hasPlan}
-            text={type == 'loading'? null: type == 'success'? "You've restored your payment!": "Do you want to restore your payment?"}
-        />:
-        <ModalGlobal
-            isVisible = {isVisible}
-            type = {'success'}
-            onPress={() => {
-                setIsVisible(false);
-            }}
-            lottie={require('../../assets/lottie/sure-person.json')}
-            onPressCancel={()=> setIsVisible(false)}
-            loop={loadingModal}
-            stylesIcon={styles.icon}
-            text={"You haven't payment to restore!"}
-            stylesButton={styles.button}
-        />
-        }
     </ScrollView>
   )
 }

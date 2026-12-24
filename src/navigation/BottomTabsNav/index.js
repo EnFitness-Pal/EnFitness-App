@@ -11,7 +11,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import IconBottom from '../../assets/fonts';
 import Ionicons from 'react-native-vector-icons/Ionicons'
 import FastImage from 'react-native-fast-image';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { claimPremium, getPremium } from '../../redux/action/premium/preRequests';
 import { useFocusEffect } from '@react-navigation/native';
 import { AxiosContext } from '../../context/AxiosContext';
 import { AuthContext } from '../../context/AuthContext';
@@ -25,10 +26,15 @@ const BottomTabsNav = () => {
     const axiosContext = useContext(AxiosContext);
 
 
+    const dispatch = useDispatch();
     const person = axiosContext?.person;
     useFocusEffect(useCallback(() => {
         setLoading(true)
-        axiosContext?.getPersonStack(authContext?.userID);
+        // First activate a payment that could not be confirmed last time.
+        claimPremium(dispatch, authContext?.userID).finally(() => {
+            axiosContext?.getPersonStack(authContext?.userID);
+            getPremium(dispatch, authContext?.userID);
+        });
         setLoading(false)
     }, []))
   return (

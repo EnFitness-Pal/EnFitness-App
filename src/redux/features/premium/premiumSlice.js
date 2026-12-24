@@ -34,20 +34,6 @@ export const premiumSlice = createSlice({
             state.isFetching = false;
             state.error = true;
         },
-        restorePremiumStart: (state) => { 
-            state.isFetching = true;
-        },
-        restorePremiumSuccess: (state, action) => { 
-            state.isFetching = false;
-            state.premium = [];
-            state.isPremium = false;
-        },
-        restorePremiumFailure: (state) => { 
-            state.isFetching = false;
-            state.error = true;
-        },
-
-
     }
 });
 
@@ -56,9 +42,6 @@ export const { getPremiumStart,
                 getPremiumFailure,
                 updatePremiumStart,
                 updatePremiumSuccess,
-                updatePremiumFailure,
-                restorePremiumStart,
-                restorePremiumSuccess,
-                restorePremiumFailure} = premiumSlice.actions
+                updatePremiumFailure} = premiumSlice.actions
 
 export default premiumSlice.reducer

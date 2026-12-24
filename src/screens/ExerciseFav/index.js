@@ -67,13 +67,13 @@ const ExerciseFav = ({navigation}) => {
                 }
               })
               .catch ((err)=>{
-                console.log(err.respone.data)
+                console.log(err.response?.data)
               });
                 setOnSuccess(true);
                 setLoadingModal(false);
             }).catch((error) => { 
                 console.log(error);
-                console.log(error.response.data);
+                console.log(error.response?.data);
                 setLoadingModal(false);
             });
     }

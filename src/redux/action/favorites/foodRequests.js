@@ -12,7 +12,7 @@ export const getAllFoodFav = async (dispatch, id) => {
                     dispatch(getAllFoodIdSuccess(res.data));
                 })
                 .catch((err) => { 
-                    console.log(err.response.data);
+                    console.log(err.response?.data);
                 })
             dispatch(getAllFoodSuccess(res.data?.Recipes));
         })

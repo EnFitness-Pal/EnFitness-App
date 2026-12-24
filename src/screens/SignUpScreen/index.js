@@ -6,6 +6,7 @@ import ButtonBack from '../../components/ButtonBack'
 import Button from '../../components/Button'
 import { AuthContext } from '../../context/AuthContext'
 import { useNavigation } from '@react-navigation/native'
+import { apiErrorMessage } from '../../api/errors'
 import { signUp } from '../../api/Auth/SignUp'
 
 const SignUpScreen = ({ data }) => {
@@ -79,11 +80,7 @@ const SignUpScreen = ({ data }) => {
                 setLoading(false);
             })
             .catch(err => {
-                if (err.response.data.status === 500) {
-                    Alert.alert('Register Error', err.response.data.detail);
-                } else {
-                    Alert.alert('Register Error', 'Try register again.');
-                }
+                Alert.alert('Register Error', apiErrorMessage(err, 'Try register again.'));
                 console.log('err:', err);
                 setLoading(false);
             })            

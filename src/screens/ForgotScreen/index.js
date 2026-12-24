@@ -8,6 +8,7 @@ import Input from '../../components/Input'
 import Button from '../../components/Button'
 import { AuthContext } from '../../context/AuthContext'
 import { forgot } from '../../api/Auth/Forgot'
+import { apiErrorMessage } from '../../api/errors'
 import Loading from '../../components/Loading'
 
 const ForgotScreen = ({ navigation }) => {
@@ -31,7 +32,7 @@ const ForgotScreen = ({ navigation }) => {
         setLoading(true);
         forgot(inputs.email)
             .then(res => {
-              Alert.alert('Success', 'Please check your email to get new password.');
+              Alert.alert('Success', 'If this email has an account, a code has been sent to it.');
               navigation.push('Verify', {
                   email: inputs.email
                 });
@@ -39,11 +40,7 @@ const ForgotScreen = ({ navigation }) => {
             }
         ).catch(err => { 
                 console.log('err:', err);
-          if (err.response.status === 404) {
-            Alert.alert('Error', 'Email not found. Please enter your email again.');
-          } else {
-            Alert.alert('Error', 'Please enter your email again.');
-          }
+          Alert.alert('Error', apiErrorMessage(err, 'Please enter your email again.'));
                 setLoading(false);
                 
             })

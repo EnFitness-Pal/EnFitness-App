@@ -1,20 +1,17 @@
-import axios from "axios";
-import { baseURL } from "../../utility";
-import {AxiosContext} from '../../context/AxiosContext';
-import { useContext } from "react";
+import { publicApi } from "../client";
 
 export function signUp(fullname, age, sex, height, weight, bodyfat, activelevel, weightgoal, macronutrients, email, password) {
-    return axios.post(`${baseURL}/api/auth/register`,
+    return publicApi.post(`/api/auth/register`,
                 {
                     "FullName": fullname,
                     "Age": age,      
                     "Sex": sex,      
-                    "Description": 'abc',      
+                    "Description": '',      
                     "Height": height,      
                     "Weight": weight,      
                     "BodyFat": bodyfat,      
                     "ActivityLevel": activelevel,      
-                    "WeightGoal": 2,    
+                    "WeightGoal": weightgoal,    
                     "MacroNutrients": macronutrients,  
                     "EmailAddress": email,      
                     "Password": password

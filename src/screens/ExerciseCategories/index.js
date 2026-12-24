@@ -11,7 +11,6 @@ import Exercise from '../../components/Exercise'
 import { TriggerTrackingPoint, trackingExercise } from '../../api/Tracking'
 import Button from '../../components/Button'
 import Input from '../../components/Input'
-import { getPerson } from '../../api/Person/GetPerson'
 import { AuthContext } from '../../context/AuthContext'
 import { AxiosContext } from '../../context/AxiosContext'
 import ModalRanking from '../../components/ModalRanking'
@@ -97,13 +96,13 @@ const ExerciseCategories = ({ navigation }) => {
                   }
                 })
                 .catch ((err)=>{
-                  console.log(err.respone.data)
+                  console.log(err.response?.data)
                 });
                 setOnSuccess(true);
                 setLoadingModal(false);
             }).catch((error) => { 
                 console.log(error);
-                console.log(error.response.data);
+                console.log(error.response?.data);
                 setLoadingModal(false);
             });
     }
