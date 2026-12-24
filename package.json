@@ -8,8 +8,7 @@
     "lint": "eslint .",
     "postinstall": "node scripts/setup-secrets.js",
     "start": "react-native start",
-    "test": "jest",
-    "windows": "react-native run-windows"
+    "test": "jest"
   },
   "dependencies": {
     "@miblanchard/react-native-slider": "^2.3.1",
@@ -71,11 +70,13 @@
     "react-native-video": "^5.2.1",
     "react-native-webview": "^12.0.2",
     "react-native-wheely": "^0.6.0",
-    "react-native-windows": "0.71.4",
     "react-redux": "^8.0.5",
     "react-style-proptype": "^3.2.2",
     "reanimated-bottom-sheet": "^1.0.0-alpha.22",
     "redux-persist": "^6.0.0"
+  },
+  "resolutions": {
+    "**/isomorphic-fetch/node-fetch": "^2.7.0"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
